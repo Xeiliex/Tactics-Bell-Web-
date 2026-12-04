@@ -13,7 +13,7 @@ function ScenarioEditor() {
   this._selectedTile = null;    // Currently selected grid tile
   this._selectedUnit = null;    // Currently selected unit
   this._selectedProp = null;    // Currently selected prop
-  this._paintMode = 'none';     // none | terrain | units | props
+  this._paintMode = 'terrain';  // none | terrain | units | props
   this._currentTerrain = 'grass'; // Active terrain type when painting
   this._currentTeam = 1;        // Team for new units
   this._currentClass = 'warrior'; // Class for new units
@@ -169,12 +169,12 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       
       // Position in grid
       var worldPos = self._gridToWorld(r, c);
-      tile.position = new BABYLON.Vector3(worldPos.x, 0, worldPos.z);
+      tile.position = new BABYLON.Vector3(worldPos.x, terrainType === 'water' ? -0.055 : 0, worldPos.z);
       
       // Create material with terrain color
       var color = self._getTerrainColor(terrainType);
       var mat = new BABYLON.StandardMaterial('tileMat_' + r + '_' + c, self.scene);
-      mat.diffuse = color;
+      mat.diffuseColor = color;
       mat.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2);
       mat.wireframe = false;
       tile.material = mat;
@@ -187,15 +187,50 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
         terrainType: terrainType,
         type: 'terrain'
       };
+      if (terrainType === 'forest') buildStageTrees(this.scene, worldPos, tileSize);
+      addStageRelief(this.scene, tile, tileSize, terrainType, r, c,
+        function (rr, cc) { return terrain[rr] && terrain[rr][cc] === 'mountain'; });
       
       if (r === 0 && c === 0) {
         console.log('✅ [EDITOR] First tile created with metadata:', tile.metadata, 'pickable:', tile.isPickable);
       }
     }
   }
+  this._renderKitPreview();
   
   // Draw grid lines
   this._renderGridLines();
+};
+
+ScenarioEditor.prototype._renderKitPreview = function () {
+  var kit = this._scenario.market;
+  if (!kit) return;
+  var self = this;
+  var exits = { straight: [0,2], bend: [0,1], tee: [0,1,3], cross: [0,1,2,3], end: [0] };
+  kit.roads.forEach(function (road) {
+    var center = self._gridToWorld(road.row, road.col);
+    exits[road.layout].forEach(function (exit) {
+      var direction = MARKET_DIRECTIONS[(exit - road.rotation + 4) % 4];
+      var strip = BABYLON.MeshBuilder.CreateLines('road-preview', { points: [
+        new BABYLON.Vector3(center.x, 0.07, center.z),
+        new BABYLON.Vector3(center.x + direction[1] * 0.5, 0.07, center.z + direction[0] * 0.5)
+      ] }, self.scene);
+      strip.color = BABYLON.Color3.FromHexString('#f3d29d');
+      strip.isPickable = false;
+    });
+  });
+  kit.features.forEach(function (feature) {
+    var pos = self._gridToWorld(feature.row, feature.col);
+    var offset = MARKET_DIRECTIONS[feature.direction];
+    var marker = BABYLON.MeshBuilder.CreateBox('kit-feature-preview', {
+      width: offset && offset[0] ? 0.8 : 0.15,
+      depth: offset && offset[1] ? 0.8 : 0.24,
+      height: offset ? 0.29 : 0.15
+    }, self.scene);
+    marker.position.set(pos.x + (offset ? offset[1] / 2 : 0), offset ? 0.145 : 0.075,
+      pos.z + (offset ? offset[0] / 2 : 0));
+    marker.isPickable = false;
+  });
 };
 
 /** Get terrain color. */
@@ -206,6 +241,7 @@ ScenarioEditor.prototype._getTerrainColor = function(terrainType) {
     case 'mountain': return new BABYLON.Color3(0.6, 0.5, 0.4);
     case 'forest': return new BABYLON.Color3(0.15, 0.45, 0.15);
     case 'lava': return new BABYLON.Color3(1, 0.4, 0.1);
+    case 'cobblestone_road': return new BABYLON.Color3(0.68, 0.53, 0.36);
     default: return new BABYLON.Color3(0.5, 0.5, 0.5);
   }
 };
@@ -213,7 +249,7 @@ ScenarioEditor.prototype._getTerrainColor = function(terrainType) {
 /** Render grid lines for visual reference. */
 ScenarioEditor.prototype._renderGridLines = function() {
   var self = this;
-  var size = GRID_SIZE;
+  var size = this._scenario.width;
   var centerOffset = size / 2;
   
   console.log('📏 [EDITOR] Creating grid lines for', size, 'x', size, 'grid');
@@ -324,7 +360,7 @@ ScenarioEditor.prototype._renderProps = function() {
 
 /** Convert grid coordinates to world coordinates. */
 ScenarioEditor.prototype._gridToWorld = function(row, col) {
-  var centerOffset = GRID_SIZE / 2;
+  var centerOffset = this._scenario.width / 2;
   return {
     x: col - centerOffset + 0.5,
     z: row - centerOffset + 0.5
@@ -386,7 +422,28 @@ ScenarioEditor.prototype._onTerrainTileClick = function(row, col) {
   
   if (this._paintMode === 'terrain') {
     // Paint terrain
+    var piece = document.getElementById('editor-road-layout').value;
+    var bridge = this._currentTerrain === 'cobblestone_road' && piece === 'bridge';
+    if (bridge && this._scenario.terrain[row][col] !== 'water' &&
+        !(this._scenario.market && this._scenario.market.roads.some(function (road) {
+          return road.bridge && road.row === row && road.col === col;
+        }))) {
+      document.getElementById('editor-status-text').textContent = 'Paint water before placing a bridge.';
+      return;
+    }
     this._scenario.terrain[row][col] = this._currentTerrain;
+    var market = this._scenario.market;
+    if (!market && this._currentTerrain === 'cobblestone_road') {
+      market = this._scenario.market = { roads: [], features: [], losses: {} };
+    }
+    if (market) {
+      market.roads = market.roads.filter(function (road) { return road.row !== row || road.col !== col; });
+      if (this._currentTerrain === 'cobblestone_road') {
+        market.roads.push({ row: row, col: col,
+          layout: bridge ? 'straight' : piece, bridge: bridge,
+          rotation: Number(document.getElementById('editor-road-rotation').value) });
+      }
+    }
     console.log('🎨 [EDITOR] Painted', this._currentTerrain, 'at', row, col);
     this.render();
   } else if (this._paintMode === 'units') {
@@ -395,7 +452,39 @@ ScenarioEditor.prototype._onTerrainTileClick = function(row, col) {
   } else if (this._paintMode === 'props') {
     // Place prop
     this._placePropAt(row, col);
+  } else if (this._paintMode === 'brick') {
+    this.placeBrickBuilding(row, col);
   }
+};
+
+ScenarioEditor.prototype.placeBrickBuilding = function (row, col) {
+  var terrain = this._scenario.terrain[row] && this._scenario.terrain[row][col];
+  var market = this._scenario.market || { roads: [], floors: [], features: [], losses: {},
+    wind: { direction: 1, strength: 0.65 } };
+  var status = document.getElementById('editor-status-text');
+  var facing = document.getElementById('editor-door-facing').value;
+  var direction = facing === 'auto' ? null : Number(facing);
+  var grid = this._scenario.terrain;
+  function walkable(r, c) {
+    var type = grid[r] && grid[r][c];
+    return !!(type && TERRAIN[type.toUpperCase()] && TERRAIN[type.toUpperCase()].passable);
+  }
+  if (!['grass', 'dirt_path'].includes(terrain) ||
+      !stampTownBuilding(market, this._scenario.width, row, col, direction, walkable, {
+        backDoor: document.getElementById('editor-back-door').checked,
+        fence: document.getElementById('editor-yard-fence').checked
+      })) {
+    status.textContent = 'Choose a clear grass or dirt lot with walkable ground at the door.';
+    return;
+  }
+  this._scenario.market = market;
+  direction = market.floors.at(-1).doorDirection;
+  status.textContent = 'Brick building placed at ' + row + ', ' + col +
+    ' with a ' + ['north', 'east', 'south', 'west'][direction] + '-facing door.' +
+    (document.getElementById('editor-yard-fence').checked && !market.features.some(function (item) {
+      return item.id === 'fence-' + row + '-' + col;
+    }) ? ' The yard edge is reserved, so no fence was placed.' : '');
+  this.render();
 };
 
 /** Handle unit click. */

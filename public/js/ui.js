@@ -899,6 +899,20 @@ GameUI.prototype.showMessage = function (text) {
   anime({ targets: '#message-log', opacity: [0.6, 1.0], duration: 200 });
 };
 
+GameUI.prototype.showCollateral = function (market, multiplayer, latest) {
+  var status = document.getElementById('collateral-status');
+  if (!status) return;
+  status.hidden = !market;
+  if (!market) { status.textContent = ''; return; }
+  var losses = market.losses;
+  var labels = multiplayer ? [['Host', 'host'], ['Guest', 'guest']] :
+    [['Party', 'party'], ['Enemy', 'enemy']];
+  status.textContent = 'Collateral penalties · ' + labels.map(function (side) {
+    return side[0] + ' −' + (losses[side[1]] || 0);
+  }).join(' · ') + (market.wind ? ' · Wind toward ' +
+    ['north', 'east', 'south', 'west'][market.wind.direction] : '') + (latest ? ' · ' + latest : '');
+};
+
 // Turn order icons
 GameUI.prototype.updateTurnOrder = function (order, current) {
   var bar = document.getElementById('turn-order-icons');
@@ -966,6 +980,9 @@ GameUI.prototype._fillUnitPanel = function (unit) {
 
 GameUI.prototype.showActionMenu = function (unit) {
   var menu = document.getElementById('action-menu');
+  var brush = document.getElementById('btn-hide-brush');
+  var tile = this.game.grid.getTile(unit.gridRow, unit.gridCol);
+  brush.hidden = !tile || tile.terrain !== TERRAIN.FOREST;
   menu.classList.remove('hidden');
   anime({ targets: '#action-menu .action-btn', translateX: [30, 0], opacity: [0, 1],
     duration: 250, delay: anime.stagger(50), easing: 'easeOutQuart' });

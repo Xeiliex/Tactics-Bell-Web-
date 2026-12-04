@@ -118,6 +118,7 @@
           <div class="fantasy-info">
             <div class="fantasy-version">Version 1.0.0 | Engine: Babylon.js 7.0</div>
             <button class="fantasy-gfx-toggle" id="btn-gfx-toggle" title="Toggle graphics quality">High Magic</button>
+            <a href="#editor">Stage Editor</a>
           </div>
         </div>
       </div>
@@ -204,12 +205,18 @@
     <canvas id="renderCanvas"></canvas>
 
     <div id="battle-ui">
+        <div id="collateral-status" role="status" hidden></div>
       <!-- Top bar -->
       <div id="top-bar">
         <div id="stage-display">Stage <span id="stage-number">1</span></div>
         <div id="phase-display">Your Turn</div>
         <div id="weather-badge" class="weather-clear"></div>
         <button id="btn-fullscreen" class="btn-icon" title="Enter Fullscreen">&#x26F6;</button>
+        <button id="btn-end-playtest" type="button" hidden>Return to Stage Editor</button>
+        <button id="btn-town-roofs" type="button" hidden>Hide roofs</button>
+        <button id="btn-playtest-act" type="button" hidden>Act without moving</button>
+        <select id="playtest-move" aria-label="Move current unit" hidden></select>
+        <select id="playtest-target" aria-label="Playtest target" hidden></select>
       </div>
 
       <!-- Turn counter — bottom center -->
@@ -240,6 +247,7 @@
         <button class="action-btn" id="btn-attack">⚔ Attack</button>
         <button class="action-btn skill-btn" id="btn-skill">✨ Skill</button>
         <button class="action-btn wait-btn" id="btn-wait">⏱ Wait</button>
+        <button class="action-btn" id="btn-hide-brush" type="button" hidden>Hide in brush</button>
         <button class="action-btn back-btn" id="btn-cancel-action">↩ Back</button>
       </div>
 
@@ -420,6 +428,7 @@
     
     <!-- Control Sidebar -->
     <div id="editor-sidebar">
+      <div id="editor-navigation"><button id="editor-close" type="button">← Main Menu</button></div>
       <!-- Toolbar Section -->
       <div id="editor-toolbar">
         <h3>🎮 Scenario Editor</h3>
@@ -430,6 +439,17 @@
           <button id="editor-btn-terrain" class="active">🎨 Paint Terrain</button>
           <button id="editor-btn-units">👤 Place Units</button>
           <button id="editor-btn-props">📦 Place Props</button>
+          <button id="editor-btn-brick" type="button">Place Brick Building</button>
+          <label>Building row <input id="editor-brick-row" type="number" value="2" min="1"></label>
+          <label>Building column <input id="editor-brick-col" type="number" value="2" min="1"></label>
+          <label>Door faces <select id="editor-door-facing">
+            <option value="auto" selected>Nearest road</option>
+            <option value="0">North</option><option value="1">East</option>
+            <option value="2">South</option><option value="3">West</option>
+          </select></label>
+          <label><input id="editor-back-door" type="checkbox"> Back door</label>
+          <label><input id="editor-yard-fence" type="checkbox"> Yard fence</label>
+          <button id="editor-brick-at" type="button">Place at Coordinates</button>
         </div>
         
         <!-- Terrain Selector -->
@@ -441,7 +461,15 @@
             <button class="terrain-btn" data-terrain="mountain" style="background: #7a6652;">⛏️</button>
             <button class="terrain-btn" data-terrain="forest" style="background: #194d0a;">🌲</button>
             <button class="terrain-btn" data-terrain="lava" style="background: #ff4d00;">🔥</button>
+            <button class="terrain-btn" data-terrain="cobblestone_road">Road</button>
           </div>
+          <label>Road piece <select id="editor-road-layout">
+            <option>straight</option><option>bend</option><option>tee</option><option>cross</option><option>end</option><option>bridge</option>
+          </select></label>
+          <label>Rotation <select id="editor-road-rotation">
+            <option value="0">0°</option><option value="1">90°</option>
+            <option value="2">180°</option><option value="3">270°</option>
+          </select></label>
         </div>
         
         <!-- Unit Placement Settings -->
@@ -491,6 +519,10 @@
           <button class="quicksave-btn">💾 Quick Save</button>
           <button class="quickload-btn">📂 Quick Load</button>
           <button class="download-btn">📥 Download JSON</button>
+          <button id="editor-generate">Generate Stage</button>
+          <label>Town seed <input id="editor-town-seed" type="number" value="24" step="1"></label>
+          <button id="editor-generate-town">Generate Town</button>
+          <button id="editor-market-template">Load Market Road</button>
         </div>
         
         <div class="toolbar-group">
@@ -563,6 +595,13 @@
     border-bottom: 2px solid #4a90e2;
     background: #0f1828;
   }
+  #editor-navigation {
+    flex: 0 0 auto;
+    padding: 10px 12px;
+    background: #0f1828;
+  }
+  #editor-navigation button { width: 100%; padding: 8px; }
+  #editor-toolbar { overflow-y: auto; min-height: 0; }
 
   #editor-toolbar h3 {
     margin: 0 0 8px 0;
@@ -772,6 +811,8 @@
   <script src="js/data.js"></script>
   <script src="js/terrain.js"></script>
   <script src="js/grid.js"></script>
+  <script src="js/marketTerrain.js"></script>
+  <script src="js/editorBattle.js"></script>
   <script src="js/character.js"></script>
   <script src="js/scene.js"></script>
   <script src="js/characterModels.js"></script>

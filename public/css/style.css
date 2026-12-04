@@ -1655,6 +1655,20 @@ html, body {
 }
 #battle-ui > * { pointer-events: auto; }
 
+#collateral-status:not([hidden]) {
+  position: absolute;
+  top: 3.5rem;
+  right: 1rem;
+  max-width: min(22rem, 40vw);
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #80684c;
+  border-radius: 4px;
+  background: #171921ef;
+  color: #f4e3c4;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
 /* Top bar */
 #top-bar {
   display: flex;

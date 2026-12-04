@@ -47,6 +47,7 @@ function Combat(grid, units, scene, ui, onVictory, onDefeat, weather) {
   this.targetableTiles = [];
   this.pendingSkill    = null;   // skill being used (null = basic attack)
   this.onNewRound      = null;   // optional fn(turnNumber) called at the start of each new round
+  this.onTargeting     = null;
 
   // ── Multiplayer fields ────────────────────────────────────────────────────
   // Set localPlayerIndices to a Set of unit indices controlled by this client.
@@ -138,7 +139,7 @@ Combat.prototype.advanceToCurrentUnit = function () {
   if (unit.isEnemy) {
     this.state = COMBAT_STATE.ENEMY_TURN;
     this.ui.setPhaseDisplay('Enemy Turn');
-    setTimeout(function () { self.runEnemyTurn(unit); }, 700);
+    setTimeout(function () { self.runAITurn(unit); }, 700);
   } else if (unit.isAlly) {
     this.state = COMBAT_STATE.ALLY_TURN;
     this.ui.setPhaseDisplay('Ally Turn');
@@ -148,7 +149,7 @@ Combat.prototype.advanceToCurrentUnit = function () {
     if (unit.hasActed) {
       setTimeout(function () { self.nextUnit(); }, 600);
     } else {
-      setTimeout(function () { self.runAllyTurn(unit); }, 700);
+      setTimeout(function () { self.runAITurn(unit); }, 700);
     }
   } else {
     this.state = COMBAT_STATE.PLAYER_SELECT;
@@ -163,6 +164,7 @@ Combat.prototype.advanceToCurrentUnit = function () {
       this.scene.setUnitGlow(unit, true);
     }
   }
+  if (this.onTurnReady) this.onTurnReady();
 };
 
 // ─── End of round / next unit ────────────────────────────────────────────────
@@ -323,7 +325,7 @@ Combat.prototype.selectUnit = function (unit) {
 
   if (!unit.hasMoved) {
     this.state = COMBAT_STATE.PLAYER_MOVE;
-    this.movableTiles = this.grid.reachableTiles(unit.gridRow, unit.gridCol, this._effectiveMoveRange(unit));
+    this.movableTiles = this.moveOptions(unit);
     // Filter out tiles occupied by other units
     var self = this;
     this.movableTiles = this.movableTiles.filter(function (t) {
@@ -340,6 +342,31 @@ Combat.prototype.selectUnit = function (unit) {
   }
 };
 
+Combat.prototype.moveOptions = function (unit) {
+  var self = this;
+  var range = this._effectiveMoveRange(unit);
+  var tiles = new Set(this.grid.reachableTiles(unit.gridRow, unit.gridCol, range));
+  MARKET_DIRECTIONS.forEach(function (step) {
+    [1, 2].forEach(function (distance) {
+      var row = unit.gridRow + step[0] * distance;
+      var col = unit.gridCol + step[1] * distance;
+      if (self.grid.specialTraversal(unit.gridRow, unit.gridCol, row, col, range)) {
+        tiles.add(self.grid.getTile(row, col));
+      }
+    });
+  });
+  return Array.from(tiles);
+};
+
+Combat.prototype.movementPlan = function (unit, row, col) {
+  var range = this._effectiveMoveRange(unit);
+  var route = this.grid.findPath(unit.gridRow, unit.gridCol, row, col, range);
+  var special = this.grid.specialTraversal(unit.gridRow, unit.gridCol, row, col, range);
+  if (route && route.length && (!special || route.length <= 2)) return { route: route };
+  if (!special) return null;
+  return { route: [this.grid.getTile(row, col)], special: special };
+};
+
 Combat.prototype.cancelSelect = function () {
   var cur = this.currentUnit();
   this.scene.setUnitGlow(cur, false);
@@ -354,26 +381,47 @@ Combat.prototype.doMove = function (unit, row, col) {
   var self   = this;
   var oldTile = this.grid.getTile(unit.gridRow, unit.gridCol);
   var newTile = this.grid.getTile(row, col);
+  var plan = this.movementPlan(unit, row, col);
+  if (!plan || newTile.unit) return;
+  var roll = plan.special === 'ford' ? Math.floor(Math.random() * 20) + 1 : null;
+  var success = roll === null || roll + Math.floor(unit.spd / 2) >= 12;
+  unit.hasMoved = true;
+  if (this.onActionTaken) this.onActionTaken({ kind: 'move', unitIdx: this.units.indexOf(unit),
+    row: row, col: col, fordRoll: roll });
+  this.scene.clearHighlights();
+  if (!success) {
+    this.state = COMBAT_STATE.PLAYER_ACTION;
+    this.ui.showActionMenu(unit);
+    this.ui.showMessage(unit.name + ' failed the river check (d20: ' + roll + ') and stays on the bank.');
+    return;
+  }
 
   oldTile.unit  = null;
   unit.gridRow  = row;
   unit.gridCol  = col;
   newTile.unit  = unit;
-  unit.hasMoved = true;
-
-  // Notify multiplayer listener so the action can be sent to the opponent.
-  if (this.onActionTaken) {
-    this.onActionTaken({ kind: 'move', unitIdx: this.units.indexOf(unit), row: row, col: col });
-  }
-
-  this.scene.clearHighlights();
+  if (newTile.terrain !== TERRAIN.FOREST) unit.hiddenInBrush = false;
   this.state = COMBAT_STATE.EXECUTING;
 
   this.scene.moveUnit(unit, function () {
     self.state = COMBAT_STATE.PLAYER_ACTION;
     self.ui.showActionMenu(unit);
-    self.ui.showMessage(unit.name + ' moved. Choose an action.');
-  });
+    self.ui.showMessage(unit.name + (plan.special === 'vault' ? ' vaulted the fence.' :
+      plan.special === 'ford' ? ' forded the river (d20: ' + roll + ').' : ' moved.') +
+      ' Choose an action.');
+  }, plan.route, plan.special);
+};
+
+Combat.prototype.hideInBrush = function () {
+  var unit = this.currentUnit();
+  if (this.state !== COMBAT_STATE.PLAYER_ACTION || !unit ||
+      this.grid.getTile(unit.gridRow, unit.gridCol).terrain !== TERRAIN.FOREST) return;
+  unit.hiddenInBrush = true;
+  unit.hasActed = true;
+  if (this.onActionTaken) this.onActionTaken({ kind: 'hide', unitIdx: this.units.indexOf(unit) });
+  this.ui.hideActionMenu();
+  this.ui.showMessage(unit.name + ' is hidden from enemies more than one square away.');
+  this.nextUnit();
 };
 
 // Called by UI button: attack with basic attack or chosen skill
@@ -392,11 +440,11 @@ Combat.prototype.beginTargeting = function (skill) {
   this.targetableTiles = rawTiles.filter(function (t) {
     var u = self.unitAt(t.row, t.col);
     if (!u || !u.isAlive()) return false;
-    return targetsAllies ? !u.isEnemy : u.isEnemy;
+    return (targetsAllies ? !u.isEnemy : u.isEnemy) && self.canAttackFrom(unit, u, skill);
   });
 
   if (this.targetableTiles.length === 0) {
-    this.ui.showMessage('No valid targets in range!');
+    this.ui.showMessage('No valid targets in range and line of sight.');
     return;
   }
 
@@ -404,10 +452,53 @@ Combat.prototype.beginTargeting = function (skill) {
   this.scene.clearHighlights();
   var hlType = targetsAllies ? 'heal' : 'attack';
   this.scene.highlightTiles(this.targetableTiles, hlType);
+  var covered = targetsAllies ? [] : this.targetableTiles.filter(function (tile) {
+    return self.targetCover(unit, self.unitAt(tile.row, tile.col), skill) > 0;
+  });
+  if (covered.length) this.scene.highlightTiles(covered, 'cover');
+  if (this.grid.market && skill && skill.id === 'fireball') {
+    var threats = new Set();
+    this.targetableTiles.forEach(function (tile) {
+      MARKET_DIRECTIONS.forEach(function (offset, direction) {
+        var outcome = resolveMarketMiss(self.grid, { gridRow: tile.row, gridCol: tile.col }, direction);
+        if (outcome.changes.length) threats.add(self.grid.getTile(outcome.impact.row, outcome.impact.col));
+      });
+    });
+    this.scene.highlightTiles(Array.from(threats), 'scatter');
+  }
   this.ui.hideActionMenu();
+  if (this.onTargeting) this.onTargeting(this.targetableTiles);
   this.ui.showMessage(targetsAllies
     ? 'Choose an ally to heal.'
-    : 'Choose a target to attack.');
+    : this.grid.market && skill && skill.id === 'fireball'
+      ? 'Choose an enemy. Orange marks property at risk.' +
+        (covered.length ? ' Teal targets have +2 cover.' : '')
+      : 'Choose a target to attack.' + (covered.length ? ' Teal targets have +2 cover.' : ''));
+};
+
+Combat.prototype.targetCover = function (attacker, target, skill) {
+  var range = skill ? skill.range : attacker.attackRange;
+  return this.grid.shotProfile(attacker.gridRow, attacker.gridCol,
+    target.gridRow, target.gridCol, range > 1).cover;
+};
+
+Combat.prototype.canAttackFrom = function (attacker, target, skill, tile) {
+  var range = skill ? skill.range : attacker.attackRange;
+  var row = tile ? tile.row : attacker.gridRow;
+  var col = tile ? tile.col : attacker.gridCol;
+  var distance = Math.abs(target.gridRow - row) + Math.abs(target.gridCol - col);
+  return distance <= range &&
+    !(target.hiddenInBrush && attacker.isEnemy !== target.isEnemy && distance > 1) &&
+    this.grid.shotProfile(row, col, target.gridRow, target.gridCol, range > 1).visible;
+};
+
+Combat.prototype._attackOptions = function (unit, targets, tile) {
+  var self = this;
+  var options = [null].concat(unit.skills.filter(function (skill) { return !skill.targetsAllies; }));
+  return targets.flatMap(function (target) {
+    return options.filter(function (skill) { return self.canAttackFrom(unit, target, skill, tile); })
+      .map(function (skill) { return { target: target, skill: skill }; });
+  });
 };
 
 Combat.prototype.doWait = function () {
@@ -423,17 +514,20 @@ Combat.prototype.doWait = function () {
 };
 
 Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
+  attacker.hiddenInBrush = false;
   var self  = this;
   this.state = COMBAT_STATE.EXECUTING;
   this.scene.clearHighlights();
   this.ui.hideActionMenu();
   this.ui.hideSkillMenu();
+  if (this.onTargeting) this.onTargeting([]);
 
   // Use a pre-calculated result when supplied (multiplayer: opponent's damage is
   // authoritative so both clients show the same numbers).  Otherwise calculate locally.
   var result    = preCalcResult || this.calcDamage(attacker, target, skill);
   var skillType = skill ? skill.type : 'physical';
   var skillId   = skill ? skill.id   : '';
+  if (!preCalcResult) this._rollMarketImpact(result, target, skillId);
 
   // Notify multiplayer listener (only when we are the attacker, i.e. no preCalcResult).
   if (this.onActionTaken && !preCalcResult) {
@@ -446,7 +540,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
     });
   }
 
-  this.scene.playAttackAnimation(attacker, target, skillType, skillId, function () {
+  this._animateResolvedAttack(attacker, target, skillType, skillId, result, function () {
     if (skillType === 'heal') {
       var healed = target.healHp(result.damage);
       self.ui.showFloatingNumber(target, '+' + healed, '#69FF47');
@@ -454,7 +548,8 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
     } else if (result.miss) {
       self.ui.showFloatingNumber(target, 'MISS', '#aaaaaa');
       self.ui.showMessage(attacker.name + ' used ' + (skill ? skill.name : 'Attack') +
-        ' — MISSED! (rolled ' + result.roll + ')');
+        ' — MISSED! (rolled ' + result.roll + ')' +
+        (result.cover ? ' Target had cover.' : '') + self._applyMarketImpact(attacker, result));
     } else {
       var dealt = target.takeDamage(result.damage);
       var critLabel = result.crit ? ' ✦CRITICAL✦' : '';
@@ -462,7 +557,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
       self.ui.showFloatingNumber(target, (result.crit ? '★' : '-') + dealt, color);
       self.ui.showMessage(attacker.name + ' used ' + (skill ? skill.name : 'Attack') +
         critLabel + ' → ' + target.name + ' took ' + dealt + ' damage!' +
-        ' (d20: ' + result.roll + ')');
+        ' (d20: ' + result.roll + ')' + (result.cover ? ' Target had cover.' : ''));
 
       // ── Status effects ──────────────────────────────────────────────────
       // Fireball applies Burn (2 HP/turn for 3 turns)
@@ -525,7 +620,8 @@ Combat.prototype.calcDamage = function (attacker, target, skill) {
   // d20 roll (1–20) modified by weather visibility penalty
   var roll      = Math.floor(Math.random() * 20) + 1;
   var atkBonus  = Math.floor(offensive / 2);   // reused in both dc check and miss check
-  var dc        = 10 + Math.floor(defensive / 2);   // Defense Class
+  var cover = this.targetCover(attacker, target, skill);
+  var dc        = 10 + Math.floor(defensive / 2) + cover;
 
   var crit = (roll === 20);
   // d20 roll (1–20) modified by weather visibility penalty.
@@ -536,7 +632,7 @@ Combat.prototype.calcDamage = function (attacker, target, skill) {
   var miss = (roll === 1) || (!crit && (roll + atkBonus + this.weather.hitMod < dc));
 
   if (miss && !crit) {
-    return { damage: 0, roll: roll, crit: false, miss: true };
+    return { damage: 0, roll: roll, crit: false, miss: true, cover: cover };
   }
 
   var raw = offensive * skillPower - defensive * 0.5;
@@ -544,138 +640,58 @@ Combat.prototype.calcDamage = function (attacker, target, skill) {
 
   if (crit) { raw = Math.ceil(raw * 1.5); }
 
-  return { damage: raw, roll: roll, crit: crit, miss: false };
+  return { damage: raw, roll: roll, crit: crit, miss: false, cover: cover };
 };
 
 // ─── AI (ally turns) ─────────────────────────────────────────────────────────
 
-Combat.prototype.runAllyTurn = function (ally) {
+Combat.prototype.runAITurn = function (unit) {
+  if (!unit.isAlive() || unit.hasActed) { this.nextUnit(); return; }
   var self = this;
-  if (!ally.isAlive()) { this.nextUnit(); return; }
-
-  // Find nearest enemy
-  var enemies = this.units.filter(function (u) { return u.isEnemy && u.isAlive(); });
-  if (enemies.length === 0) { this.nextUnit(); return; }
-
-  var nearest = enemies.reduce(function (best, u) {
-    var d  = Math.abs(u.gridRow - ally.gridRow)    + Math.abs(u.gridCol - ally.gridCol);
-    var bd = Math.abs(best.gridRow - ally.gridRow) + Math.abs(best.gridCol - ally.gridCol);
-    return d < bd ? u : best;
+  var enemies = this.units.filter(function (other) {
+    return other.isEnemy !== unit.isEnemy && other.isAlive();
   });
+  var skills = unit.skills.filter(function (skill) { return !skill.targetsAllies; }).concat(null);
 
-  var distToNearest = Math.abs(nearest.gridRow - ally.gridRow) + Math.abs(nearest.gridCol - ally.gridCol);
-
-  // Already in attack range → attack
-  if (distToNearest <= ally.attackRange) {
-    var skill = ally.skills[Math.floor(Math.random() * ally.skills.length)];
-    if (skill && skill.targetsAllies) skill = ally.skills.find(function (s) { return !s.targetsAllies; }) || null;
-    setTimeout(function () {
-      self.doEnemyAttack(ally, nearest, skill);
-    }, 600);
-    return;
+  function availableAttack(tile) {
+    for (var target of enemies) {
+      var skill = skills.find(function (option) { return self.canAttackFrom(unit, target, option, tile); });
+      if (skill !== undefined) return { target: target, skill: skill };
+    }
+    return null;
   }
 
-  // Move toward nearest enemy
-  var moveTiles = this.grid.reachableTiles(ally.gridRow, ally.gridCol, this._effectiveMoveRange(ally));
-  var selfRef   = this;
-  moveTiles = moveTiles.filter(function (t) { return !selfRef.unitAt(t.row, t.col); });
+  var attack = availableAttack();
+  if (attack) { this.doEnemyAttack(unit, attack.target, attack.skill); return; }
 
-  if (moveTiles.length > 0) {
-    var best = moveTiles.reduce(function (b, t) {
-      var td = Math.abs(t.row - nearest.gridRow) + Math.abs(t.col - nearest.gridCol);
-      var bd = Math.abs(b.row - nearest.gridRow) + Math.abs(b.col - nearest.gridCol);
-      return td < bd ? t : b;
-    });
+  var choices = this.grid.reachableTiles(unit.gridRow, unit.gridCol, this._effectiveMoveRange(unit))
+    .filter(function (tile) { return !tile.unit; });
+  if (!choices.length || !enemies.length) { this.nextUnit(); return; }
 
-    var oldTile = this.grid.getTile(ally.gridRow, ally.gridCol);
-    oldTile.unit  = null;
-    ally.gridRow  = best.row;
-    ally.gridCol  = best.col;
-    best.unit     = ally;
-    ally.hasMoved = true;
-
-    this.scene.moveUnit(ally, function () {
-      var newDist = Math.abs(nearest.gridRow - ally.gridRow) + Math.abs(nearest.gridCol - ally.gridCol);
-      if (newDist <= ally.attackRange) {
-        var skill = ally.skills[Math.floor(Math.random() * ally.skills.length)];
-        if (skill && skill.targetsAllies) skill = ally.skills.find(function (s) { return !s.targetsAllies; }) || null;
-        setTimeout(function () {
-          self.doEnemyAttack(ally, nearest, skill);
-        }, 400);
-      } else {
-        self.nextUnit();
-      }
-    });
-  } else {
-    this.nextUnit();
-  }
-};
-
-// ─── AI (enemy turns) ────────────────────────────────────────────────────────
-
-Combat.prototype.runEnemyTurn = function (enemy) {
-  var self = this;
-  if (!enemy.isAlive()) { this.nextUnit(); return; }
-
-  // Find nearest ally/player
-  var friends = this.units.filter(function (u) { return !u.isEnemy && u.isAlive(); });
-  if (friends.length === 0) { this.nextUnit(); return; }
-
-  var nearest = friends.reduce(function (best, u) {
-    var d = Math.abs(u.gridRow - enemy.gridRow) + Math.abs(u.gridCol - enemy.gridCol);
-    var bd = Math.abs(best.gridRow - enemy.gridRow) + Math.abs(best.gridCol - enemy.gridCol);
-    return d < bd ? u : best;
-  });
-
-  var distToNearest = Math.abs(nearest.gridRow - enemy.gridRow) + Math.abs(nearest.gridCol - enemy.gridCol);
-
-  // Check if already in attack range
-  if (distToNearest <= enemy.attackRange) {
-    // Attack
-    var skill = enemy.skills[Math.floor(Math.random() * enemy.skills.length)];
-    if (skill && skill.targetsAllies) skill = enemy.skills.find(function(s){ return !s.targetsAllies; }) || null;
-    setTimeout(function () {
-      self.doEnemyAttack(enemy, nearest, skill);
-    }, 600);
-    return;
+  function distance(tile) {
+    return Math.min.apply(null, enemies.map(function (enemy) {
+      var path = self.grid.findPath(tile.row, tile.col, enemy.gridRow, enemy.gridCol);
+      return path ? path.length : Infinity;
+    }));
   }
 
-  // Move toward nearest player unit
-  var moveTiles = this.grid.reachableTiles(enemy.gridRow, enemy.gridCol, this._effectiveMoveRange(enemy));
-  var selfRef   = this;
-  moveTiles = moveTiles.filter(function (t) { return !selfRef.unitAt(t.row, t.col); });
-
-  if (moveTiles.length > 0) {
-    // Pick the tile closest to the target
-    var best = moveTiles.reduce(function (b, t) {
-      var td = Math.abs(t.row - nearest.gridRow) + Math.abs(t.col - nearest.gridCol);
-      var bd = Math.abs(b.row - nearest.gridRow) + Math.abs(b.col - nearest.gridCol);
-      return td < bd ? t : b;
+  var destination = choices.find(availableAttack);
+  if (!destination) {
+    destination = choices.reduce(function (best, tile) {
+      return distance(tile) < distance(best) ? tile : best;
     });
-
-    var oldTile = this.grid.getTile(enemy.gridRow, enemy.gridCol);
-    oldTile.unit    = null;
-    enemy.gridRow   = best.row;
-    enemy.gridCol   = best.col;
-    best.unit       = enemy;
-    enemy.hasMoved  = true;
-
-    this.scene.moveUnit(enemy, function () {
-      // After moving, check if now in range
-      var newDist = Math.abs(nearest.gridRow - enemy.gridRow) + Math.abs(nearest.gridCol - enemy.gridCol);
-      if (newDist <= enemy.attackRange) {
-        var skill = enemy.skills[Math.floor(Math.random() * enemy.skills.length)];
-        if (skill && skill.targetsAllies) skill = enemy.skills.find(function(s){ return !s.targetsAllies; }) || null;
-        setTimeout(function () {
-          self.doEnemyAttack(enemy, nearest, skill);
-        }, 400);
-      } else {
-        self.nextUnit();
-      }
-    });
-  } else {
-    this.nextUnit();
   }
+  var route = this.grid.findPath(unit.gridRow, unit.gridCol, destination.row, destination.col);
+  this.grid.getTile(unit.gridRow, unit.gridCol).unit = null;
+  unit.gridRow = destination.row;
+  unit.gridCol = destination.col;
+  destination.unit = unit;
+  unit.hasMoved = true;
+  this.scene.moveUnit(unit, function () {
+    var next = availableAttack();
+    if (next) self.doEnemyAttack(unit, next.target, next.skill);
+    else self.nextUnit();
+  }, route);
 };
 
 Combat.prototype.doEnemyAttack = function (attacker, target, skill) {
@@ -683,11 +699,13 @@ Combat.prototype.doEnemyAttack = function (attacker, target, skill) {
   var result    = this.calcDamage(attacker, target, skill);
   var skillType = skill ? skill.type : 'physical';
   var skillId   = skill ? skill.id   : '';
+  this._rollMarketImpact(result, target, skillId);
 
-  this.scene.playAttackAnimation(attacker, target, skillType, skillId, function () {
+  this._animateResolvedAttack(attacker, target, skillType, skillId, result, function () {
     if (result.miss) {
       self.ui.showFloatingNumber(target, 'MISS', '#aaaaaa');
-      self.ui.showMessage(attacker.name + ' attacked ' + target.name + ' — MISSED! (rolled ' + result.roll + ')');
+      self.ui.showMessage(attacker.name + ' attacked ' + target.name + ' — MISSED! (rolled ' +
+        result.roll + ')' + self._applyMarketImpact(attacker, result));
     } else {
       var dealt = target.takeDamage(result.damage);
       var critLabel = result.crit ? ' ✦CRIT✦ ' : '';
@@ -713,6 +731,37 @@ Combat.prototype.doEnemyAttack = function (attacker, target, skill) {
     if (self.checkEndConditions()) return;
     self.nextUnit();
   });
+};
+
+Combat.prototype._rollMarketImpact = function (result, target, skillId) {
+  if (this.grid.market && skillId === 'fireball' && result.miss) {
+    result.market = resolveMarketMiss(this.grid, target, Math.floor(Math.random() * 4));
+  }
+};
+
+Combat.prototype._animateResolvedAttack = function (attacker, target, skillType, skillId, result, done) {
+  if (result.market && !result.market.impact) { done(); return; }
+  var impact = result.market && result.market.impact;
+  var destination = impact
+    ? { id: 'market-impact-' + impact.row + '-' + impact.col, gridRow: impact.row, gridCol: impact.col }
+    : target;
+  this.scene.playAttackAnimation(attacker, destination, skillType, skillId, done);
+};
+
+Combat.prototype._applyMarketImpact = function (attacker, result) {
+  if (!this.grid.market || !result.market) return '';
+  if (!result.market.impact) return ' Fireball scattered off the board.';
+  // Multiplayer uses the same unit order on both peers, but isEnemy is local.
+  var side = this.localPlayerIndices
+    ? (this.units.indexOf(attacker) < this.units.length / 2 ? 'host' : 'guest')
+    : (attacker.isEnemy ? 'enemy' : 'party');
+  var change = applyMarketImpact(this.grid, result.market, side);
+  if (!change.affected.length) return ' Fireball scattered without damaging property.';
+  this.scene.renderMarketFeatures(this.grid, change.affected);
+  this.ui.showCollateral(this.grid.market, !!this.localPlayerIndices, change.affected.length +
+    (change.affected.length === 1 ? ' feature damaged' : ' features damaged'));
+  return ' Property hit: ' + change.affected.join(', ') + '. ' + side +
+    ' collateral penalty: ' + this.grid.market.losses[side] + ' points.';
 };
 
 // ─── Utility ─────────────────────────────────────────────────────────────────
@@ -746,18 +795,22 @@ Combat.prototype.receiveRemoteAction = function (action) {
   if (action.kind === 'move') {
     var oldTile = this.grid.getTile(unit.gridRow, unit.gridCol);
     var newTile = this.grid.getTile(action.row, action.col);
-    if (!newTile) { this.nextUnit(); return; }
+    var plan = this.movementPlan(unit, action.row, action.col);
+    if (!plan || newTile.unit) { this.nextUnit(); return; }
+    unit.hasMoved = true;
+    if (plan.special === 'ford' && (!Number.isInteger(action.fordRoll) || action.fordRoll < 1 ||
+        action.fordRoll > 20 || action.fordRoll + Math.floor(unit.spd / 2) < 12)) return;
     oldTile.unit  = null;
     unit.gridRow  = action.row;
     unit.gridCol  = action.col;
     newTile.unit  = unit;
-    unit.hasMoved = true;
+    if (newTile.terrain !== TERRAIN.FOREST) unit.hiddenInBrush = false;
     this.scene.clearHighlights();
     this.state = COMBAT_STATE.EXECUTING;
     this.scene.moveUnit(unit, function () {
       // After the move animation, wait for the follow-up attack/wait action.
       self.state = COMBAT_STATE.REMOTE_TURN;
-    });
+    }, plan.route, plan.special);
 
   } else if (action.kind === 'attack') {
     var target = this.units[action.targetIdx];
@@ -765,6 +818,10 @@ Combat.prototype.receiveRemoteAction = function (action) {
     var skill = this._findSkillById(unit, action.skillId);
     this.doAttack(unit, target, skill, action.result);
 
+  } else if (action.kind === 'hide') {
+    unit.hiddenInBrush = this.grid.getTile(unit.gridRow, unit.gridCol).terrain === TERRAIN.FOREST;
+    unit.hasActed = true;
+    this.nextUnit();
   } else if (action.kind === 'wait') {
     unit.hasActed = true;
     this.ui.showMessage(unit.name + ' waits.');

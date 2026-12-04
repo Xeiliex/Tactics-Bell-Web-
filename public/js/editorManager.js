@@ -43,6 +43,15 @@ EditorManager.prototype._setupUIListeners = function() {
   var btnTerrain = document.getElementById('editor-btn-terrain');
   var btnUnits = document.getElementById('editor-btn-units');
   var btnProps = document.getElementById('editor-btn-props');
+  var btnBrick = document.getElementById('editor-btn-brick');
+  btnBrick.onclick = function () {
+    self.editor.setPaintMode('brick');
+    self._updateStatus('Select a clear ground square for a brick building.');
+  };
+  document.getElementById('editor-brick-at').onclick = function () {
+    self.editor.placeBrickBuilding(document.getElementById('editor-brick-row').valueAsNumber,
+      document.getElementById('editor-brick-col').valueAsNumber);
+  };
   
   if (btnTerrain) {
     btnTerrain.addEventListener('click', function() {
@@ -193,6 +202,40 @@ EditorManager.prototype._setupUIListeners = function() {
     });
   }
   
+  function replaceScenario(grid, name) {
+    self.editor._scenario = createEditorTemplate(grid, name);
+    self.editor.camera.radius = grid.size * 1.65;
+    self.editor.camera.upperRadiusLimit = grid.size * 3;
+    self.editor._propManager.fromJSON([]);
+    self.editor._objectiveManager.fromJSON([]);
+    self.editor._aiManager.fromJSON({});
+    self.editor._campaignManager.currentCampaign = null;
+    self.editor.render();
+    self._updateScenarioInfo();
+    self._updateStatus(name + ' ready to edit or play.');
+  }
+  document.getElementById('editor-generate').onclick = function () {
+    replaceScenario(generateStage(1), 'Generated Stage');
+  };
+  document.getElementById('editor-generate-town').onclick = function () {
+    var seed = document.getElementById('editor-town-seed').valueAsNumber;
+    if (!Number.isInteger(seed)) { self._updateStatus('Enter a whole-number town seed.'); return; }
+    replaceScenario(createMarketGrid(seed), 'Town ' + seed);
+  };
+  document.getElementById('editor-market-template').onclick = function () {
+    var grid = createMarketGrid();
+    grid.playerSpawns[0] = { row: 4, col: 4 };
+    grid.enemySpawns[0] = { row: 3, col: 5 };
+    replaceScenario(grid, 'Market Road');
+    self.editor._scenario.units[1].classId = 'archer';
+    self.editor.render();
+  };
+  document.getElementById('editor-close').onclick = function () {
+    document.getElementById(self.containerId).style.display = 'none';
+    game.ui.showScreen('screen-title');
+    history.replaceState(null, '', location.pathname + location.search);
+  };
+
   // Store reference for unit config panel
   this.editor._unitConfigEl = document.getElementById('editor-unit-config');
 };
@@ -245,20 +288,18 @@ EditorManager.prototype._downloadScenarioJSON = function() {
 
 /** Play the current scenario. */
 EditorManager.prototype._playScenario = function() {
-  var scenario = this.editor._scenario;
-  if (!scenario || !scenario.units || scenario.units.length === 0) {
-    alert('Cannot test scenario: No units placed');
-    return;
+  var self = this;
+  var container = document.getElementById(this.containerId);
+  try {
+    game.playEditorScenario(JSON.parse(this.editor.getScenarioJSON()), function () {
+      container.style.display = 'flex';
+      self.editor.engine.resize();
+    });
+    container.style.display = 'none';
+  } catch (error) {
+    console.error(error);
+    this._updateStatus(error.message);
   }
-  
-  console.log('▶️ [EditorManager] Starting scenario playback');
-  console.log('Scenario:', scenario);
-  
-  // Store scenario in window for game to pick up
-  window.TEST_SCENARIO = scenario;
-  
-  // Navigate to game
-  window.location.hash = '#test-scenario';
 };
 
 /** Update status message. */
@@ -629,23 +670,17 @@ EditorManager.prototype._configureUnitAI = function(unit) {
 
 var editorManager = null;
 
-window.addEventListener('DOMContentLoaded', function() {
-  console.log('🎮 [App] Initializing Scenario Editor');
-  
-  // Check if we're in editor mode
-  if (window.location.hash === '#editor' || !window.location.hash) {
-    // Show editor UI
-    var editorUI = document.getElementById('editor-container');
-    if (editorUI) {
-      editorUI.style.display = 'flex';
-    }
-    
-    // Initialize editor
+function updateEditorVisibility() {
+  var editorUI = document.getElementById('editor-container');
+  if (!editorUI) return;
+  var visible = window.location.hash === '#editor';
+  editorUI.style.display = visible ? 'flex' : 'none';
+  if (visible && !editorManager) {
     editorManager = new EditorManager('editor-container');
-    editorManager.init().then(function(success) {
-      if (success) {
-        console.log('✅ [App] Scenario Editor ready');
-      }
-    });
+    editorManager.init().catch(function(error) { console.error('Stage editor failed', error); });
+  } else if (visible && editorManager.editor.engine) {
+    editorManager.editor.engine.resize();
   }
-});
+}
+window.addEventListener('DOMContentLoaded', updateEditorVisibility);
+window.addEventListener('hashchange', updateEditorVisibility);

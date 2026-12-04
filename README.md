@@ -72,6 +72,14 @@ docker run -p 8080:8080 tactics-bell
 
 ## Features
 
+### Town playtest
+
+The [OpenSCAD kit and shared tabletop rules](terrain-kit/README.md) include the river bridge, brick panels, and yard fence.
+
+Choose **Stage Editor → Load Market Road → Test Scenario**. The template includes a road junction, an open market, a workshop, a storehouse and tree stands. **Move current unit** selects a legal destination while canvas picking is being refined. **Return to Stage Editor** keeps your stage edits, and the editor's **Main Menu** goes back to the title screen.
+
+The bundled skinned character models have no authored animation clips. Each battle rig has procedural walk, cast, strike and recoil clips and is sized to a 32 mm standing figure on the kit's 50 mm square. The **Generate Town** seed controls the cross street, its endpoints and tree placement. The current room footprints remain fixed. Authored animation packs and more room layouts are still roadmap work.
+
 - Procedurally generated battle stages (terrain clusters: grass, forest, water, mountain, lava, crystal)
 - **3D terrain models** — handcrafted OBJ tiles bundled in `public/models/terrain/` replace
   the procedural boxes at runtime (grass, forest, water, mountain, road have distinctive shapes)

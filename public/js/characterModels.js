@@ -167,24 +167,6 @@ CharacterModelComposer.prototype.composeCharacter = function(config) {
   var outfitColor = this._normalizeColor(config.outfitColor) || OUTFIT_COLOR_PRESETS.brown;
   var hairColor = this._normalizeColor(config.hairColor) || HAIR_COLOR_PRESETS.dark_brown;
 
-  // Create composition key for caching
-  var cacheKey = [
-    config.gender,
-    config.outfitId || 'peasant',
-    this._colorToHex(skinColor),
-    this._colorToHex(outfitColor)
-  ].join('_');
-
-  // Check cache first
-  if (this.cache[cacheKey]) {
-    var cached = this.cache[cacheKey].clone(cacheKey + '_instance_' + Math.random());
-    return {
-      root: cached,
-      skeleton: this.cache[cacheKey].skeleton || null,
-      promise: Promise.resolve({ root: cached })
-    };
-  }
-
   // Load base outfit model
   var outfit = CHARACTER_OUTFIT_REGISTRY[config.outfitId || 'peasant'];
   if (!outfit) outfit = CHARACTER_OUTFIT_REGISTRY.peasant;
@@ -192,8 +174,6 @@ CharacterModelComposer.prototype.composeCharacter = function(config) {
   var modelFile = outfit.baseModel(config.gender);
   var promise = this._loadOutfitModel(modelFile, outfit, skinColor, outfitColor)
     .then(function(root) {
-      // Cache the loaded model
-      self.cache[cacheKey] = root;
 
       // Attach hairstyle
       if (config.hairStyle && config.hairStyle !== 'none') {
@@ -251,7 +231,7 @@ CharacterModelComposer.prototype._loadOutfitModel = function(modelFile, outfit, 
         // Reparent meshes and apply materials
         meshes.forEach(function(mesh, i) {
           if (mesh.skeleton) { skeleton = mesh.skeleton; }
-          mesh.parent = root;
+          if (!mesh.parent) mesh.parent = root;
 
           // Apply outfit materials
           if (mesh.material && mesh.material.name) {

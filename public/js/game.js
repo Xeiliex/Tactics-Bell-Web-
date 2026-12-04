@@ -390,6 +390,8 @@ var game = (function () {
         if (g.combat) g.combat.doWait();
       });
     }
+    btn = getBtn('btn-hide-brush');
+    if (btn) btn.addEventListener('click', function () { if (g.combat) g.combat.hideInBrush(); });
 
     btn = getBtn('btn-cancel-action');
     if (btn) {
@@ -511,7 +513,7 @@ var game = (function () {
     }
 
     // 3. Generate stage
-    g.grid = generateStage(g.stage);
+    g.grid = g.stage === 1 && _marketScenarioSelected() ? createMarketGrid() : generateStage(g.stage);
 
     // 4. Create allies from partyConfig (slots 1 and 2), falling back to AI presets
     g.allies = [];
@@ -577,13 +579,18 @@ var game = (function () {
       g.grid.tiles[sp.row][sp.col].unit = u;
     });
 
-    // 7. Init Babylon scene
+    _mountBattle(allUnits, onVictory, onDefeat);
+  }
+
+  function _mountBattle(allUnits, victory, defeat, roundStarted) {
+    // Init Babylon scene
     g.scene = new GameScene();
     g.scene.init('renderCanvas');
     // Force the Babylon engine to re-read the canvas dimensions now that the
     // battle screen is fully visible (guards against the 0×0 init edge-case).
     if (g.scene.engine) { g.scene.engine.resize(); }
     g.scene.renderGrid(g.grid);
+    g.ui.showCollateral(g.grid.market, false);
     g.scene.renderUnits(allUnits);
     // Apply weather visuals (particles / fog) to the scene.
     g.scene.setWeather(g.weather.id);
@@ -599,8 +606,8 @@ var game = (function () {
       allUnits,
       g.scene,
       g.ui,
-      onVictory,
-      onDefeat,
+      victory,
+      defeat,
       g.weather
     );
 
@@ -630,7 +637,9 @@ var game = (function () {
     g.combat.start();
 
     // 12b. Attach story battle-event hook (fired at the start of each new round)
-    if (g.story) {
+    if (roundStarted) {
+      g.combat.onNewRound = roundStarted;
+    } else if (g.story) {
       g.combat.onNewRound = function (turnNum) {
         var liveEnemies = g.enemies.filter(function (e) { return e.isAlive(); });
         var lines = g.story.checkBattleEvents(turnNum, liveEnemies);
@@ -639,6 +648,96 @@ var game = (function () {
     }
 
     // 13. Battle is ready - no loading screen to dismiss
+  }
+
+  function playEditorScenario(scenario, returnToEditor) {
+    var setup = buildEditorBattle(scenario);
+    var previous = { grid: g.grid, player: g.player, allies: g.allies,
+      enemies: g.enemies, weather: g.weather };
+    g.grid = setup.grid;
+    g.player = setup.party[0];
+    g.allies = setup.party.slice(1);
+    g.enemies = setup.enemies;
+    g.weather = WEATHER_TYPES.clear;
+    g.ui.showBattleScreen();
+
+    var back = document.getElementById('btn-end-playtest');
+    var act = document.getElementById('btn-playtest-act');
+    var target = document.getElementById('playtest-target');
+    var move = document.getElementById('playtest-move');
+    act.hidden = false;
+    act.onclick = function () {
+      var fight = g.combat;
+      var unit = fight && fight.currentUnit();
+      if (!unit || !unit.isPlayer) return;
+      if (fight.state === COMBAT_STATE.PLAYER_SELECT) fight.selectUnit(unit);
+      if (fight.state === COMBAT_STATE.PLAYER_MOVE) {
+        fight.handleTileClick(unit.gridRow, unit.gridCol);
+        move.hidden = true;
+      }
+    };
+    back.hidden = false;
+    back.onclick = function () {
+      if (g.scene) g.scene.dispose();
+      g.scene = null;
+      g.combat = null;
+      Object.assign(g, previous);
+      back.hidden = true;
+      back.onclick = null;
+      act.hidden = true;
+      act.onclick = null;
+      target.hidden = true;
+      target.onchange = null;
+      move.hidden = true;
+      move.onchange = null;
+      g.ui.showScreen('screen-title');
+      returnToEditor();
+    };
+    _mountBattle(setup.party.concat(setup.enemies),
+      function () { g.ui.showMessage('Playtest victory. Return to the Stage Editor when ready.'); },
+      function () { g.ui.showMessage('Playtest defeat. Return to the Stage Editor when ready.'); },
+      function (round) { g.ui.showMessage('Playtest round ' + round + ' started.'); });
+    function updateMoveChoices() {
+      var unit = g.combat.currentUnit();
+      var canMove = unit && !unit.isEnemy && !unit.hasMoved && g.combat.state === COMBAT_STATE.PLAYER_SELECT;
+      move.hidden = !canMove;
+      if (!canMove) return;
+      var tiles = g.combat.moveOptions(unit)
+        .filter(function (tile) { return !tile.unit; });
+      move.replaceChildren(new Option('Move current unit', ''));
+      tiles.forEach(function (tile, index) {
+        var plan = g.combat.movementPlan(unit, tile.row, tile.col);
+        move.add(new Option('Row ' + tile.row + ', column ' + tile.col +
+          (plan && plan.special === 'ford' ? ' · river check DC 12' :
+            plan && plan.special === 'vault' ? ' · vault fence' : ''), index));
+      });
+      move.onchange = function () {
+        var tile = move.value === '' ? null : tiles[Number(move.value)];
+        if (!tile) return;
+        g.combat.selectUnit(unit);
+        g.combat.handleTileClick(tile.row, tile.col);
+        move.hidden = true;
+      };
+    }
+    g.combat.onTurnReady = updateMoveChoices;
+    updateMoveChoices();
+    g.combat.onTargeting = function (tiles) {
+      target.replaceChildren(new Option('Choose a target', ''));
+      tiles.forEach(function (tile, index) {
+        var unit = g.combat.unitAt(tile.row, tile.col);
+        var skill = g.combat.pendingSkill;
+        var covered = !(skill && skill.targetsAllies) &&
+          g.combat.targetCover(g.combat.currentUnit(), unit, skill);
+        target.add(new Option(unit.name + ' (' + tile.row + ', ' + tile.col + ')' +
+          (covered ? ' · +' + covered + ' cover' : ''), index));
+      });
+      target.hidden = !tiles.length;
+      target.onchange = function () {
+        var tile = target.value === '' ? null : tiles[Number(target.value)];
+        target.hidden = true;
+        if (tile) g.combat.handleTileClick(tile.row, tile.col);
+      };
+    };
   }
 
   // ─── Select enemy team for a given stage ────────────────────────────────────
@@ -927,6 +1026,7 @@ var game = (function () {
       tiles:         tiles,
       playerSpawns:  grid.playerSpawns,
       enemySpawns:   grid.enemySpawns,
+      market:        grid.market,
     };
   }
 
@@ -942,12 +1042,15 @@ var game = (function () {
       grid.tiles[r] = [];
       for (var c = 0; c < data.size; c++) {
         var terrainName = data.tiles[r][c];
-        var terrain = TERRAIN[terrainName.toUpperCase()] || TERRAIN.GRASS;
+        var terrain = Object.values(TERRAIN).find(function (entry) {
+          return entry.name === terrainName;
+        }) || TERRAIN.GRASS;
         grid.tiles[r][c] = new Tile(r, c, terrain);
       }
     }
     grid.playerSpawns = data.playerSpawns;
     grid.enemySpawns  = data.enemySpawns;
+    attachMarketTerrain(grid, data.market);
     return grid;
   }
 
@@ -1066,10 +1169,14 @@ var game = (function () {
   /**
    * Host: build both parties, generate grid, and broadcast game_start.
    */
+  function _marketScenarioSelected() {
+    return new URLSearchParams(window.location.search).get('scenario') === 'market-road';
+  }
+
   function _hostStartMultiplayer() {
     var hostParty  = _buildQuickParty();
     var guestParty = _buildQuickParty();
-    var rawGrid    = generateStage(1);   // stage 1 for multiplayer
+    var rawGrid    = _marketScenarioSelected() ? createMarketGrid() : generateStage(1);
     var gridData   = _serializeGrid(rawGrid);
     var weatherKey = (function () {
       var keys = Object.keys(WEATHER_TYPES);
@@ -1208,6 +1315,7 @@ var game = (function () {
     g.scene.init('renderCanvas');
     if (g.scene.engine) g.scene.engine.resize();
     g.scene.renderGrid(g.grid);
+    g.ui.showCollateral(g.grid.market, true);
     g.scene.renderUnits(allUnits);
     g.scene.setWeather(g.weather.id);
     g.scene.setClickHandler(function (row, col) {
@@ -1277,6 +1385,7 @@ var game = (function () {
 
   // Expose functions needed by StoryManager and auth module
   g.startBattle          = startBattle;
+  g.playEditorScenario   = playEditorScenario;
   g.onBackToTitle        = onBackToTitle;
   g.saveProgress         = saveProgress;
   g.distributeExp        = distributeExp;
