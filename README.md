@@ -132,6 +132,23 @@ Use Hillside House as the hand-authored reference and Market Road as the compati
 
 Unit tests start with occupancy and passage rules, lock resolution and replay, deterministic layout, and generated map reachability. Acceptance starts with the Hillside route from the street to the cellar key and cave gate, then adds an upper-floor and attic round trip, a Fireball breach with collateral, and a physical build from the same scenario JSON.
 
+### World and character roadmap
+
+| Order | Workstream | Acceptance |
+| --- | --- | --- |
+| 1 | House-sized footprints and masonry | Start with a 3 × 2 house with a hall and side room, then add larger footprints and connected stories. Use the loose-brick OpenSCAD prototype to prove peg fit, lintels and removable wall sections. In game, retain individual brick geometry and use stable support IDs so a breach updates sight and movement and transfers load to adjacent supports. |
+| 2 | Pastures and fields | Add fenced lots and gates, crop rows, a pasture water source, and cattle, sheep, or chickens on short paths. Check that animals avoid walls and water, respond to nearby fights and fire, and leave a usable route through the lot. |
+| 3 | Sky and stealth | Add a skybox with day, dusk, night and dawn. Drive lighting from a saved stage clock with fixed turn boundaries in combat. Test that darkness helps concealment, torches reveal nearby characters, and both clients agree on detection. |
+| 4 | Weight and equipment | Model body mass, carried mass, armor and boots as data. Start with load bands for movement and noise, then use the same total load for weak ice, vaults and fords. Surface the penalty and the weight breakdown in character creation and inventory. |
+| 5 | Textures, animation and outfits | Retarget idle, walk, sprint, vault, ford, lockpick, throw, hit and fall to a common rig. Give spells a cast pose, release cue and impact effect, then verify the same timing in preview, local play and replay. Author earthy cloth, leather, skin and metal materials on the same UV convention. |
+| 6 | Extensible classes and garment motion | Load classes from a validated catalog with progression, stats, skills, gear restrictions and animation references. Migrate existing class IDs and prove a new class appears in creation, stage editing and saved battles. First animate capes, hems, hair and straps with secondary bones, then profile a pinned cloth cape before committing to runtime garment simulation. |
+
+Start the wardrobe with padded militia coats, a waxed scout cloak over linen, an embroidered healer’s tabard, a layered hedge-mage robe, and a leather work apron with a waist pouch. Split them into swappable base layers and accessories so silhouettes stay distinct and the same body rig can support multiple costumes. Use skinned bones and corrective shapes for bodies, with secondary motion where a part needs it.
+
+Use Blender to author the rig, drape garments and check collisions. Export named bone or morph animations in GLB for the game. Start with a shoulder-pinned cape and check clipping during a vault, overhead cast and fall. [Blender cloth simulation](https://docs.blender.org/manual/en/latest/physics/cloth/introduction.html), [Blender glTF exporter](https://docs.blender.org/manual/en/4.4/addons/import_export/scene_gltf2.html)
+
+The bundled Oimo engine handles rigid debris and ragdolls. If gameplay needs live cloth, test the cape in a small Babylon.js Ammo.js scene before choosing a production solver. Godot's SoftBody3D cloak example provides a standalone comparison for a desktop build. [Babylon.js cloth and anchors](https://doc.babylonjs.com/legacy/physics/softBodies/), [Godot SoftBody3D cloak example](https://docs.godotengine.org/en/stable/tutorials/physics/soft_body.html)
+
 ### Town playtest
 
 **Generate Badlands** uses the town seed to create a desert settlement with a lake and gravel streets. The terrain palette includes sand, deep lake water and freezeable shallows. Pick cobblestone or gravel with the Road tool. Under **Scenario settings**, set **Playtest weather** to Snow to test falling flakes.

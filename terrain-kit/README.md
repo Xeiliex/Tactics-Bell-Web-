@@ -26,3 +26,9 @@ Wind and physics affect visual debris. The resolved wall state and rubble marker
 For turn order, arrange living characters from highest to lowest Speed at the start of each round. Remove a character from the pending queue when they act, skip, or are defeated. Haste moves a pending ally to the front of the queue. A successful Ice Lance moves a surviving target with a pending turn to the back. Start the next round in Speed order again.
 
 **Hillside House** uses the same square pitch and figure scale as Market Road. Lay out the cellar, upper floor, attic and cave as separate linked sections. Use the gate key from the cellar at the cave gate. The board export names each passage and places the stair, ladder, rock and gate parts. Match the paired landings using the printed placement plan.
+
+### Loose-brick house prototype
+
+Open `examples/brick-house.scad` and select **house** to inspect the 3 × 2 floor plan. Its six 50 mm floor tiles hold a hall and side room split by an internal doorway. The preview shows eight staggered courses, a 30 × 35 mm doorway, and windows supported by removable lintels. The physical walls are assembled from separate bricks.
+
+Use the part selector to export a full brick, half brick, window lintel, or door lintel as an STL. The default full brick is 9.82 × 6.5 × 5 mm before its pegs. Adjust `tile_pitch`, `course_height`, `brick_depth` and `socket_clearance` independently in the Customizer, then print a few pieces to check peg fit and dry-stack stability before committing to a house. The example is an open-top physical prototype. Its bricks and structural layout are a reference for the next game integration pass.
