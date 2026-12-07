@@ -70,15 +70,89 @@ docker run -p 8080:8080 tactics-bell
 | UI animations | **anime.js** 3.2.1 (vendored in `public/vendor/`) |
 | Deployment | GCP Cloud Run / Azure Container Apps (Docker) |
 
+## Battle camera roadmap
+
+Keep the existing Babylon orbit camera as the battle rig. **Free** and **Follow** are persistent viewer modes. **Action Cam** is an optional, temporary shot that returns to whichever view the player was using. Each client controls its own camera, so a replayed multiplayer action can be framed differently on each screen.
+
+| Milestone | Controls and behavior | Playtest acceptance |
+| --- | --- | --- |
+| 1. Free Cam | Start with a board-wide view. Add pan, orbit, zoom, and **Reset view**. Clamp panning and zoom to the current board and distinguish a camera drag from a square click. | Inspect both banks and the town edges on a 16 × 16 board, then select a square without accidentally moving a unit while dragging. Reset fits the board. |
+| 2. Follow a character | Pin a character from the unit panel. Smoothly follow its rendered position while allowing orbit and zoom. Keep following the pinned character across turns. **Unfollow** returns to Free Cam. | Follow a unit around a wall, over a fence, and through a doorway. Tracking follows the animation instead of jumping to the final square. A defeated or removed target returns the camera to Free Cam. |
+| 3. Action Cam | Frame the attacker and target for a strike, cast, or shot. For a scattered Fireball, frame the actual impact square and the damaged terrain. In tight interiors, use a wider shot if a wall or roof hides the action. Offer **Skip** and an option to disable action shots. | A window shot and a Fireball breach both remain readable. Skipping the shot, cancelling it, or leaving battle releases the camera. The action finishes exactly once with the same result in Free, Follow, and Action Cam. |
+
+**Integration.** Initialize Free Cam in `GameScene.renderGrid` from the real board dimensions. Follow uses the live model position during `GameScene.moveUnit`, with the procedural unit mesh as a fallback. Start Action Cam from `Combat._animateResolvedAttack`, where the resolved destination is available for player, AI, and multiplayer playback. Restore the saved Free pose or resume tracking the pinned unit when the animation finishes. Camera transitions must never decide hit resolution, change turn timing, or send multiplayer state. Keep editor and character-preview cameras separate in the first release.
+
+**First release order.** Ship Free Cam and reliable picking first, then Follow for movement and interiors, then opt-in action shots for attacks and breaches. Camera motion stays local, with reduced-motion settings using a direct framing change or skipping the action shot.
+
+**Current playtest.** Drag to orbit, right-drag to pan, and scroll or pinch to zoom. Choose a unit from **Battle camera** to follow their rendered position, switch to **Free Cam** to restore the previous free view, or select **Reset view** to fit the board. Turn on **Action Cam** to frame attacks, including a missed Fireball at its actual impact square. **Skip camera shot** restores your view immediately while the attack continues. The setting defaults to off, is saved locally, and respects the system reduced-motion preference.
+
+**Design check.** The camera uses the resolved attack and briefly opens the view of rooms involved in the shot. Dice, scatter, cover, collateral scoring, movement, and multiplayer messages still come from the same rules used by the tabletop kit. The brief view of a breach runs while play continues.
+
+### Camera milestone closeout and regression list
+
+Run `node --test tests/*.test.cjs` from the repository root. The camera test checks opt-in and reduced-motion behavior, the resolved impact square, roof restoration, and attack completion after a skipped or timed-out shot. The combat tests check Fireball replay and traversal separately.
+
+| Revisit in acceptance testing | Pass condition |
+| --- | --- |
+| Free Cam on 10 × 10 and 16 × 16 maps, including a narrow browser pane | Reset fits the map. A drag moves the camera, a click selects a square, and resizing preserves the canvas aspect ratio. |
+| Follow through doors, vaults and fords | The view tracks the animated unit and returns to Free Cam if the followed unit is removed. |
+| Action Cam during a window shot, Fireball breach and potion throw | Framing shows the impact. Skip restores the prior view, the effect resolves once, and rooftop visibility is restored. |
+| Multiplayer, reduced motion, and leaving the stage mid-shot | Each player keeps their own preference. Both boards show the same outcome. Reduced motion skips cinematic moves, and leaving the stage clears camera controls. |
+
+Unit-test follow-up: exercise drag thresholds and cancellation, Follow fallback on a removed unit, manual roof settings during a shot, and scene teardown while an attack is playing. Revisit shot composition after adding multi-room buildings and more furniture.
+
+### Furnished rooms and consumable playtest
+
+Rooms use OpenSCAD tables and benches with wood-grain materials. The Market Road hall and workshop have a supply chest with one potion each. Visit either chest square and take the potion as an action. On a later turn, throw it at any visible square within three orthogonal squares, including your own.
+
+The splash restores up to 6 HP to living units on the impact square and its four orthogonal neighbors, including enemies. A solid wall can block the splash. Cancel targeting to keep the potion. Inventory in this playtest belongs to the unit for the current battle. Equipment, trading, and campaign inventory saves are follow-up work.
+
+Acceptance flow: hide roofs in Market Road, walk into the hall, take the potion, and confirm the vial disappears and the unit has one potion. On the next turn, aim at an empty square beside two wounded units. Confirm both heal, the potion is consumed exactly once, and a nearby unit behind a solid wall is unaffected. Repeat in tabletop using the same chest and splash squares.
+
 ## Features
 
+### Hillside House playtest
+
+Open **Stage Editor → Load Hillside House → Test Scenario**. The authored layout has a hall, a locked pantry, an upper floor with a separate room, an attic, a cellar, and a cave behind the hillside. The board displays linked areas side by side so each landing can be clicked. Stairs, ladders, and the cave mouth cost one movement step. Shots and splash effects stay in the current area.
+
+Move through the road-facing door into the hall to find the lockpick kit. From either side of a standing locked door, spend an action to try the lock. Archer and Ranger roll d20 + 2 and can attempt without tools. Other classes can attempt with a lockpick kit and roll an unmodified d20. A matching key opens the door without rolling. The pantry is DC 12 and its cellar holds the key to the DC 15 cave gate. A failed attempt spends the action and leaves the lock closed. Keys and tools stay in the character's inventory. A damaging Fireball scatter can also breach a marked lock and incur collateral.
+
+### Procedural stage engine roadmap
+
+Use Hillside House as the hand-authored reference and Market Road as the compatibility fixture. Generated and authored scenarios go through the same playtest and tabletop export. Each workstream has a separate acceptance gate.
+
+| Order | Workstream | Acceptance gate |
+| --- | --- | --- |
+| 1 | Stage data and validation | Share the same seed, tile map, area membership, passages, doors, items, and spawn data between the editor, battle, and exporter. Reject overlapping areas and unusable or duplicate passage landings. Add round-trip and reachability checks before generating larger maps. |
+| 2 | Outdoor terrain and roads | Implemented in **Generate Town**. A seed produces a ridge and river valley, four connected road exits, one bridge, roadside lots, and a market junction. Tests check that road ports match, both banks are reachable, and every front door opens directly onto the road. |
+| 3 | Houses and room layouts | Next. Generate footprints, connected rooms, floor links, furniture and rear exits. Keep landings and door approaches clear. Verify a playable route from the street to each generated floor. |
+| 4 | Cave topology | Generate irregular chambers and bends with reachable entrances and encounter positions. Place gates, usable loot and keys. Verify that required keys are reachable before their own gates and that there is a valid route to each encounter. |
+| 5 | Rendering and camera | Improve cave lighting and rock variation, then add floor isolation and camera transitions. Revisit Follow and Action Cam through stairs, narrow cave bends, and destructible doorways using the camera acceptance list. |
+| 6 | Tabletop parity | Export labeled floor sections, paired passage markers and a parts list. Play the same seed digitally and on the physical table to compare routes, lock actions, cover and damage. |
+
+Unit tests start with occupancy and passage rules, lock resolution and replay, deterministic layout, and generated map reachability. Acceptance starts with the Hillside route from the street to the cellar key and cave gate, then adds an upper-floor and attic round trip, a Fireball breach with collateral, and a physical build from the same scenario JSON.
+
 ### Town playtest
+
+**Generate Badlands** uses the town seed to create a desert settlement with a lake and gravel streets. The terrain palette includes sand, deep lake water and freezeable shallows. Pick cobblestone or gravel with the Road tool. Under **Scenario settings**, set **Playtest weather** to Snow to test falling flakes.
+
+Ice Lance freezes empty shallows within range and sight. Ice holds the first crossing. The next step onto the same tile cracks it, and unused ice melts after three round transitions. A rescued unit loses up to 6 HP, keeps at least 1 HP, and loses one square of movement through the next round. Fireball can ignite grass, woodland, and building floors. Fire can spread downwind between rounds, damages units starting their turn on it, and wears down nearby supports. Rain shortens its duration.
+
+Standing walls, windows, and doorways carry roof load according to their remaining HP. A direct Fireball can do more structural damage than scattered impact. When the supports fall below the roof load, the roof comes down, weak supports can fail, and the simulated debris falls separately from the deterministic battle rules. The editor and playtest use the same kit models.
+
+Quick Battle, Story Mode, Custom Campaign, and hosted multiplayer use the same seeded town generator and terrain rendering as the Stage Editor. Stage 1 defaults to town seed `24`. Open the title page with `?seed=25` to match an alternate editor town in the first battle. Use `?scenario=market-road` to play the authored Market Road layout. Weather still affects combat, and kit rivers keep their terrain through snow rounds.
+
+The battle HUD puts party HP below the map and shows the current actor followed by each remaining turn in the round. **Skip Turn** ends the active local unit’s turn before or after moving. **Haste** advances an ally who has yet to act. A hit with **Ice Lance** sends a surviving target with a pending turn to the back. Each unit still acts at most once per round, and the next round returns to Speed order.
+
+Open **Stage Editor** from the main menu. **Start a map** contains blank board sizes, seeded towns, terrain generation, and sample stages. Change tools to paint terrain or place buildings, units, and props. Drag to orbit without changing the board. Use **File** to save or load stages in this browser, or download JSON for the tabletop exporter. **Test Scenario** opens the current stage, and **Return to Stage Editor** brings back the draft.
 
 The [OpenSCAD kit and shared tabletop rules](terrain-kit/README.md) include the river bridge, brick panels, and yard fence.
 
 Choose **Stage Editor → Load Market Road → Test Scenario**. The template includes a road junction, an open market, a workshop, a storehouse and tree stands. **Move current unit** selects a legal destination while canvas picking is being refined. **Return to Stage Editor** keeps your stage edits, and the editor's **Main Menu** goes back to the title screen.
 
-The bundled skinned character models have no authored animation clips. Each battle rig has procedural walk, cast, strike and recoil clips and is sized to a 32 mm standing figure on the kit's 50 mm square. The **Generate Town** seed controls the cross street, its endpoints and tree placement. The current room footprints remain fixed. Authored animation packs and more room layouts are still roadmap work.
+Choose **Generate Town** with seed `24` for a 16 × 16 river town, then try seed `25` to compare the river, ridges, roads, and lots. Both start the teams on opposite sides of the river. In **Test Scenario**, advance along the road to cross the bridge, enter a roadside building, or try a ford where a single water square separates two clear banks. The editor saves the seed along with the complete board, including any edits. **Download JSON** supplies the same layout to the tabletop exporter.
+
+The bundled skinned character models use procedural walk, cast, strike and recoil clips and are sized to a 32 mm standing figure on the kit's 50 mm square. Generated lots currently use single-room footprints, with some rear doors and fenced yards. Hillside House remains the reference for multi-room layouts.
 
 - Procedurally generated battle stages (terrain clusters: grass, forest, water, mountain, lava, crystal)
 - **3D terrain models** — handcrafted OBJ tiles bundled in `public/models/terrain/` replace

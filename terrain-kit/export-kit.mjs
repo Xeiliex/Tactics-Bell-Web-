@@ -12,7 +12,9 @@ const gameDir = resolve(root, process.argv[3] || '../public/models/market');
 const parts = ['road-straight', 'road-bend', 'road-tee', 'road-cross', 'road-end',
   'wall-intact', 'wall-window', 'wall-door', 'wall-damaged', 'wall-post', 'rubble', 'window-frame',
   'market-stall', 'timber-floor', 'mini-base', 'town-roof',
-  'brick-intact', 'brick-window', 'brick-door', 'brick-damaged', 'river-bridge', 'yard-fence'];
+  'brick-intact', 'brick-window', 'brick-door', 'brick-damaged', 'river-bridge', 'yard-fence',
+  'oak-table', 'oak-bench', 'supply-chest', 'potion-vial', 'stone-steps', 'attic-ladder',
+  'cave-mouth', 'rock-wall', 'lock-leaf', 'key-token', 'lockpick-token'];
 const selectedParts = process.env.KIT_PART ? parts.filter(part => part === process.env.KIT_PART) : parts;
 if (!selectedParts.length) throw new Error('Unknown KIT_PART: ' + process.env.KIT_PART);
 const scratch = mkdtempSync(join(tmpdir(), 'terrain-kit-'));
@@ -37,11 +39,15 @@ function offToObj(source, part) {
   const baseFaces = [];
   const roadFaces = [];
   const waterFaces = [];
+  const wood = ['oak-table', 'oak-bench', 'supply-chest'].includes(part);
+  const uv = [];
+  const coords = [];
   let index = 4;
   for (let v = 0; v < vertices; v++) {
     const [x, y, z] = tokens.slice(index, index + 3).map(Number);
     index += 3;
     heights.push(z);
+    coords.push([x, z, -y]);
     lines.push('v ' + [x / 50, z / 50, -y / 50].join(' '));
   }
   for (let f = 0; f < faces; f++) {
@@ -53,10 +59,22 @@ function offToObj(source, part) {
     const water = part === 'river-bridge' && corners.every(v => heights[v - 1] <= 2.01);
     const outputFaces = paved ? roadFaces : water ? waterFaces : baseFaces;
     for (let i = 1; i < count - 1; i++) {
-      outputFaces.push('f ' + [corners[0], corners[i], corners[i + 1]].join(' '));
+      const triangle = [corners[0], corners[i], corners[i + 1]];
+      if (wood) {
+        const [a,b,c] = triangle.map(corner => coords[corner - 1]);
+        const u = b.map((value, axis) => value - a[axis]);
+        const v = c.map((value, axis) => value - a[axis]);
+        const normal = u.map((_, axis) => Math.abs(
+          u[(axis + 1) % 3] * v[(axis + 2) % 3] - u[(axis + 2) % 3] * v[(axis + 1) % 3]));
+        const plane = [0,1,2].filter(axis => axis !== normal.indexOf(Math.max(...normal)));
+        outputFaces.push('f ' + triangle.map(corner => {
+          uv.push('vt ' + plane.map(axis => coords[corner - 1][axis] / 10).join(' '));
+          return corner + '/' + uv.length;
+        }).join(' '));
+      } else outputFaces.push('f ' + triangle.join(' '));
     }
   }
-  lines.push('o ' + part, ...baseFaces);
+  lines.push(...uv, 'o ' + part, ...baseFaces);
   if (roadFaces.length) lines.push('o road-top', ...roadFaces);
   if (waterFaces.length) lines.push('o bridge-water', ...waterFaces);
   return lines.join('\n') + '\n';

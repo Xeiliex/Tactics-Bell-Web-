@@ -20,13 +20,15 @@ function buildEditorBattle(scenario) {
 
   var party = [];
   var enemies = [];
-  scenario.units.forEach(function (placement) {
-    var tile = grid.getTile(placement.row, placement.col);
+  var playerIndex = scenario.units.findIndex(function (unit) { return unit.team === 1; });
+  scenario.units.forEach(function (placement, index) {
+    var row = placement.row ?? placement.gridRow, col = placement.col ?? placement.gridCol;
+    var tile = Number.isInteger(row) && Number.isInteger(col) ? grid.getTile(row, col) : null;
     if (!tile || !tile.terrain.passable || tile.unit) {
-      throw new Error('Invalid or occupied unit square (' + placement.row + ', ' + placement.col + ').');
+      throw new Error('Invalid or occupied unit square (' + row + ', ' + col + ').');
     }
-    if (placement.team !== 1 && placement.team !== 2) {
-      throw new Error('Playtests support Team 1 and Team 2.');
+    if (![1, 2, 3].includes(placement.team)) {
+      throw new Error('Choose a player, enemy, or AI ally team for each unit.');
     }
     if (!CLASSES[placement.classId] || !RACES[placement.race]) {
       throw new Error('A placed unit has an unknown class or race.');
@@ -34,16 +36,17 @@ function buildEditorBattle(scenario) {
     var enemy = placement.team === 2;
     var unit = createPartyMember(Object.assign({}, placement, {
       name: placement.name || CLASSES[placement.classId].name,
-      isPlayer: !enemy && party.length === 0,
-      isAlly: !enemy && party.length > 0,
+      isPlayer: index === playerIndex,
+      isAlly: !enemy && index !== playerIndex,
       isEnemy: enemy
     }));
-    unit.gridRow = placement.row;
-    unit.gridCol = placement.col;
+    unit.gridRow = row;
+    unit.gridCol = col;
     tile.unit = unit;
-    (enemy ? enemies : party).push(unit);
+    if (unit.isPlayer) party.unshift(unit);
+    else (enemy ? enemies : party).push(unit);
   });
-  if (!party.length || !enemies.length) throw new Error('Place at least one unit on each team.');
+  if (playerIndex < 0 || !enemies.length) throw new Error('Place at least one player and one enemy before testing.');
   return { grid: grid, party: party, enemies: enemies };
 }
 

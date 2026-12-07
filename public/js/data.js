@@ -5,9 +5,17 @@
 //  TERRAIN TYPES
 // ═══════════════════════════════════════
 var TERRAIN = {
+  VOID: { name: 'Void', passable: false, defBonus: 0, resBonus: 0, r: 0.12, g: 0.14, b: 0.18 },
+  STONE_FLOOR: { name: 'Stone Floor', passable: true, defBonus: 0, resBonus: 0, r: 0.29, g: 0.29, b: 0.32 },
   GRASS:    { name: 'Grass',    passable: true,  defBonus: 0, resBonus: 0, hexColor: '#66BB6A', r: 0.40, g: 0.73, b: 0.30 },
   FOREST:   { name: 'Forest',   passable: true,  defBonus: 2, resBonus: 0, hexColor: '#2E7D32', r: 0.18, g: 0.49, b: 0.20 },
   WATER:    { name: 'Water',    passable: false, defBonus: 0, resBonus: 0, hexColor: '#1E88E5', r: 0.12, g: 0.53, b: 0.90 },
+  SHALLOW_WATER: { name: 'Shallow Water', passable: false, defBonus: 0, resBonus: 0, r: 0.15, g: 0.40, b: 0.48 },
+  LAKE: { name: 'Lake', passable: false, defBonus: 0, resBonus: 0, r: 0.08, g: 0.27, b: 0.36 },
+  ICE: { name: 'Ice', passable: true, defBonus: 0, resBonus: 0, r: 0.52, g: 0.77, b: 0.86 },
+  SAND: { name: 'Sand', passable: true, defBonus: 0, resBonus: 0, r: 0.72, g: 0.60, b: 0.41 },
+  GRAVEL_ROAD: { name: 'Gravel Road', passable: true, defBonus: 0, resBonus: 0, r: 0.46, g: 0.42, b: 0.35 },
+  RIVERBANK: { name: 'Riverbank', passable: true, defBonus: 0, resBonus: 0, r: 0.55, g: 0.52, b: 0.35 },
   MOUNTAIN: { name: 'Mountain', passable: false, defBonus: 0, resBonus: 0, hexColor: '#78909C', r: 0.47, g: 0.56, b: 0.61 },
   ROAD:        { name: 'Road',        passable: true,  defBonus: 0, resBonus: 0, hexColor: '#FFF176', r: 0.88, g: 0.84, b: 0.46 },
   LAVA:        { name: 'Lava',        passable: false, defBonus: 0, resBonus: 0, hexColor: '#FF5722', r: 1.00, g: 0.34, b: 0.13 },
@@ -44,10 +52,7 @@ var WEATHER_TYPES = {
     }
   },
   snow:  { id: 'snow',  name: 'Snow',  emoji: '❄️',  description: 'Snow buries the field and chills everyone. Can freeze water.',
-    spdMod: -2, hitMod:  0,
-    terrainChanges: {
-      Water: { to: TERRAIN.GRASS, prob: 0.25 }
-    }
+    spdMod: -2, hitMod:  0
   },
   wind:  { id: 'wind',  name: 'Wind',  emoji: '💨',  description: 'Howling winds throw off every shot.',
     spdMod:  0, hitMod: -2
@@ -134,11 +139,13 @@ var CLASSES = {
     moveRange: 2, attackRange: 3,
     skills: [
       { id: 'fireball', name: 'Fireball',  emoji: '🔥', type: 'magic', power: 1.5, range: 3, desc: 'Hurl a blazing fireball.' },
-      { id: 'icelance', name: 'Ice Lance',  emoji: '❄️', type: 'magic', power: 1.2, range: 3, desc: 'A piercing lance of ice.' }
+      { id: 'icelance', name: 'Ice Lance', emoji: '❄️', type: 'magic', power: 1.2, range: 3,
+        initiative: 'delay', desc: 'Delays a target on hit. Can also freeze an empty shallow water tile.' }
     ]
   },
   archer: {
     id: 'archer', name: 'Archer', emoji: '🏹',
+    lockpickBonus: 2,
     description: 'Precise long-range attacker. Highest SPD.',
     color: '#66BB6A',
     tier: 0, requiresLevel: 1, advancesFrom: null,
@@ -160,7 +167,9 @@ var CLASSES = {
     moveRange: 3, attackRange: 2,
     skills: [
       { id: 'holylight', name: 'Holy Light',   emoji: '✨', type: 'heal',    power: 1.5, range: 2, desc: 'Restore HP to an ally.', targetsAllies: true },
-      { id: 'strike',    name: 'Light Strike',  emoji: '💫', type: 'magic',   power: 1.0, range: 2, desc: 'A holy magic attack.' }
+      { id: 'strike', name: 'Light Strike', emoji: '💫', type: 'magic', power: 1.0, range: 2, desc: 'A holy magic attack.' },
+      { id: 'haste', name: 'Haste', emoji: '⏩', type: 'initiative', range: 3, targetsAllies: true,
+        initiative: 'advance', desc: 'Move an ally with a turn left to the front of this round’s queue.' }
     ]
   },
 
@@ -219,6 +228,7 @@ var CLASSES = {
     ]
   },
   ranger: {
+    lockpickBonus: 2,
     id: 'ranger', name: 'Ranger', emoji: '🌲',
     description: 'Swift wilderness scout with superior mobility and precision.',
     color: '#A5D6A7',

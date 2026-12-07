@@ -94,6 +94,11 @@ function Grid(size) {
   this.playerSpawns = [];    // [{row,col}, ...]
   this.enemySpawns  = [];
   this.edgeFeatures = new Map();
+  this.passages = new Map();
+}
+
+function blocksGridEdge(feature) {
+  return feature.hp > 0 && (feature.kind !== 'door' || feature.locked);
 }
 
 function gridEdgeKey(row, col, otherRow, otherCol) {
@@ -111,19 +116,22 @@ Grid.prototype.addEdgeFeature = function (feature, otherRow, otherCol) {
 
 Grid.prototype.specialTraversal = function (row, col, endRow, endCol, range) {
   var tile = this.getTile(endRow, endCol);
+  var start = this.getTile(row, col);
   if (!tile || !tile.terrain.passable || tile.unit || range < 2) return null;
+  if (!start || tile.area !== start.area) return null;
   var dr = endRow - row, dc = endCol - col;
   if (dr && dc) return null;
   var distance = Math.abs(dr) + Math.abs(dc);
   var firstRow = row + Math.sign(dr), firstCol = col + Math.sign(dc);
   var first = this.edgeFeatures.get(gridEdgeKey(row, col, firstRow, firstCol)) || [];
-  var barriers = first.filter(function (feature) { return feature.hp && feature.kind !== 'door'; });
+  var barriers = first.filter(blocksGridEdge);
   if (distance === 1 && barriers.length && barriers.every(function (feature) { return feature.kind === 'fence'; })) {
     return 'vault';
   }
-  if (distance === 2 && !barriers.length && this.getTile(firstRow, firstCol).terrain === TERRAIN.WATER) {
+  if (distance === 2 && !barriers.length && [TERRAIN.WATER, TERRAIN.SHALLOW_WATER]
+    .includes(this.getTile(firstRow, firstCol).terrain)) {
     var second = this.edgeFeatures.get(gridEdgeKey(firstRow, firstCol, endRow, endCol)) || [];
-    if (!second.some(function (feature) { return feature.hp && feature.kind !== 'door'; })) return 'ford';
+    if (!second.some(blocksGridEdge)) return 'ford';
   }
   return null;
 };
@@ -143,17 +151,17 @@ Grid.prototype.isPassableIgnoreUnits = function (row, col) {
   return t !== null && t.terrain.passable;
 };
 
-// Cardinal neighbours
+// Cardinal neighbours within the same area.
 Grid.prototype.neighbours = function (row, col) {
   var dirs = [[-1,0],[1,0],[0,-1],[0,1]];
   var result = [];
+  var origin = this.getTile(row, col);
+  if (!origin) return result;
   for (var i = 0; i < dirs.length; i++) {
     var t = this.getTile(row + dirs[i][0], col + dirs[i][1]);
-    if (!t) continue;
+    if (!t || t.area !== origin.area) continue;
     var features = this.edgeFeatures.get(gridEdgeKey(row, col, t.row, t.col));
-    if (!features || !features.some(function (feature) {
-      return feature.hp > 0 && feature.kind !== 'door';
-    })) result.push(t);
+    if (!features || !features.some(blocksGridEdge)) result.push(t);
   }
   return result;
 };
@@ -161,6 +169,9 @@ Grid.prototype.neighbours = function (row, col) {
 // Trace from cell center to cell center. At a corner, inspect both sides of
 // both crossings so a shot cannot slip through the vertex of a standing wall.
 Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
+  var origin = this.getTile(row, col), destination = this.getTile(endRow, endCol);
+  if (!origin || !destination || origin.area !== destination.area ||
+      destination.terrain === TERRAIN.VOID) return { visible: false, cover: 0 };
   var cover = 0;
   var visible = true;
   var rowDistance = Math.abs(endRow - row);
@@ -172,9 +183,11 @@ Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
   var self = this;
 
   function check(r, c, nextR, nextC) {
+    var tile = self.getTile(nextR, nextC);
+    if (!tile || tile.area !== origin.area) { visible = false; return; }
     var features = self.edgeFeatures.get(gridEdgeKey(r, c, nextR, nextC)) || [];
     features.forEach(function (feature) {
-      if (!feature.hp || feature.kind === 'door') return;
+      if (!blocksGridEdge(feature)) return;
       if ((feature.kind === 'window' || feature.kind === 'fence') && ranged) cover = 2;
       else visible = false;
     });
@@ -214,6 +227,10 @@ Grid.prototype._walk = function (startRow, startCol, range, destination) {
     if (cur.tile === destination) return queue;
     if (cur.steps >= range) continue;
     var nbrs = this.neighbours(cur.tile.row, cur.tile.col);
+    var linked = (this.passages.get(cur.tile) || []).filter(function (tile) {
+      return !tile.unit;
+    });
+    nbrs = nbrs.concat(linked);
     for (var i = 0; i < nbrs.length; i++) {
       var tile = nbrs[i];
       if (visited.has(tile) || !tile.terrain.passable) continue;

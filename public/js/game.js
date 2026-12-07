@@ -174,11 +174,8 @@ var game = (function () {
       if (!btn) return;
       function updateBtn() {
         var isHigh = (typeof GRAPHICS_QUALITY === 'undefined' || GRAPHICS_QUALITY !== 'low');
-        btn.textContent  = isHigh ? 'High Magic' : 'Low Magic';
-        btn.className    = 'fantasy-gfx-toggle ' + (isHigh ? 'gfx-high' : 'gfx-low');
-        btn.title        = isHigh
-          ? 'Using high-quality magical models — click to switch to low magic'
-          : 'Using low-quality procedural shapes — click to switch to high magic';
+        btn.textContent = isHigh ? 'Graphics · High' : 'Graphics · Low';
+        btn.title = isHigh ? 'Switch to low graphics quality' : 'Switch to high graphics quality';
       }
       btn.addEventListener('click', function () {
         GRAPHICS_QUALITY = (GRAPHICS_QUALITY === 'low') ? 'high' : 'low';
@@ -198,6 +195,7 @@ var game = (function () {
         // ⛶ = enter fullscreen, ✕-like symbol for exit
         btn.innerHTML  = inFs ? '&#x2716;&#xFE0E;' : '&#x26F6;';
         btn.title      = inFs ? 'Exit Fullscreen' : 'Enter Fullscreen';
+        btn.setAttribute('aria-label', btn.title);
       }
 
       btn.addEventListener('click', function () {
@@ -226,19 +224,6 @@ var game = (function () {
       var btn = document.getElementById(id);
       if (!btn) console.warn('Button element missing: ' + id);
       return btn;
-    }
-
-    // Bell tower → Character Creation (click the bell to start)
-    var bellTower = document.querySelector('.bell-tower-container');
-    if (bellTower) {
-      bellTower.addEventListener('click', function () {
-        clearSave();
-        g.stage       = 1;
-        g.player      = null;
-        g.partyConfig = null;
-        g.story       = null;
-        g.ui.showPartyChoiceScreen();
-      });
     }
 
     // Title → Create
@@ -392,6 +377,23 @@ var game = (function () {
     }
     btn = getBtn('btn-hide-brush');
     if (btn) btn.addEventListener('click', function () { if (g.combat) g.combat.hideInBrush(); });
+    getBtn('btn-loot-container').onclick = function () {
+      if (g.combat) g.combat.takeWorldItem(g.combat.currentUnit());
+    };
+    getBtn('btn-throw-potion').onclick = function () {
+      if (g.combat) g.combat.beginPotionThrow();
+    };
+    getBtn('btn-cancel-potion').onclick = function () {
+      var combat = g.combat;
+      if (!combat || !combat.aimingPotion) return;
+      combat.aimingPotion = false;
+      combat.targetableTiles = [];
+      combat.state = COMBAT_STATE.PLAYER_ACTION;
+      combat.scene.clearHighlights();
+      if (combat.onTargeting) combat.onTargeting([]);
+      g.ui.setPotionAiming(false);
+      g.ui.showActionMenu(combat.currentUnit());
+    };
 
     btn = getBtn('btn-cancel-action');
     if (btn) {
@@ -513,7 +515,7 @@ var game = (function () {
     }
 
     // 3. Generate stage
-    g.grid = g.stage === 1 && _marketScenarioSelected() ? createMarketGrid() : generateStage(g.stage);
+    g.grid = createBattlefield(g.stage, new URLSearchParams(window.location.search));
 
     // 4. Create allies from partyConfig (slots 1 and 2), falling back to AI presets
     g.allies = [];
@@ -562,24 +564,26 @@ var game = (function () {
     // 6. Place all units on grid
     var allUnits = [g.player].concat(g.allies).concat(g.enemies);
 
-    var pSpawns = g.grid.playerSpawns.slice();
-    var eSpawns = g.grid.enemySpawns.slice();
-
-    [g.player].concat(g.allies).forEach(function (u, i) {
-      var sp = pSpawns[i] || { row: i, col: 0 };
-      u.gridRow = sp.row;
-      u.gridCol = sp.col;
-      g.grid.tiles[sp.row][sp.col].unit = u;
-    });
-
-    g.enemies.forEach(function (u, i) {
-      var sp = eSpawns[i] || { row: g.grid.size - 1 - i, col: g.grid.size - 1 };
-      u.gridRow = sp.row;
-      u.gridCol = sp.col;
-      g.grid.tiles[sp.row][sp.col].unit = u;
-    });
+    _placeBattleTeam(g.grid, [g.player].concat(g.allies), g.grid.playerSpawns);
+    _placeBattleTeam(g.grid, g.enemies, g.grid.enemySpawns);
 
     _mountBattle(allUnits, onVictory, onDefeat);
+  }
+
+  function _placeBattleTeam(grid, team, spawns) {
+    var anchor = spawns[0];
+    var reserve = grid.reachableTiles(anchor.row, anchor.col, grid.size * grid.size);
+    team.forEach(function (unit, i) {
+      var spawn = spawns[i];
+      var tile = spawn && grid.getTile(spawn.row, spawn.col);
+      if (!tile || !tile.terrain.passable || tile.unit) {
+        tile = reserve.find(function (candidate) { return !candidate.unit; });
+      }
+      if (!tile) throw new Error('There are no open spawn squares for this team.');
+      unit.gridRow = tile.row;
+      unit.gridCol = tile.col;
+      tile.unit = unit;
+    });
   }
 
   function _mountBattle(allUnits, victory, defeat, roundStarted) {
@@ -658,13 +662,18 @@ var game = (function () {
     g.player = setup.party[0];
     g.allies = setup.party.slice(1);
     g.enemies = setup.enemies;
-    g.weather = WEATHER_TYPES.clear;
+    g.weather = WEATHER_TYPES[scenario.weatherId] || WEATHER_TYPES.clear;
     g.ui.showBattleScreen();
 
     var back = document.getElementById('btn-end-playtest');
     var act = document.getElementById('btn-playtest-act');
     var target = document.getElementById('playtest-target');
     var move = document.getElementById('playtest-move');
+    var playtestName = document.getElementById('playtest-name');
+    var stageDisplay = document.getElementById('stage-display');
+    playtestName.textContent = scenario.name || 'Playtest';
+    playtestName.hidden = false;
+    stageDisplay.hidden = true;
     act.hidden = false;
     act.onclick = function () {
       var fight = g.combat;
@@ -678,6 +687,8 @@ var game = (function () {
     };
     back.hidden = false;
     back.onclick = function () {
+      if (g.combat) g.combat.closed = true;
+      g.ui.setCanSkip(false);
       if (g.scene) g.scene.dispose();
       g.scene = null;
       g.combat = null;
@@ -690,6 +701,8 @@ var game = (function () {
       target.onchange = null;
       move.hidden = true;
       move.onchange = null;
+      playtestName.hidden = true;
+      stageDisplay.hidden = false;
       g.ui.showScreen('screen-title');
       returnToEditor();
     };
@@ -708,6 +721,8 @@ var game = (function () {
       tiles.forEach(function (tile, index) {
         var plan = g.combat.movementPlan(unit, tile.row, tile.col);
         move.add(new Option('Row ' + tile.row + ', column ' + tile.col +
+          (tile.area ? ' · ' + tile.area : '') +
+          (tile.passageName ? ' · ' + tile.passageName : '') +
           (plan && plan.special === 'ford' ? ' · river check DC 12' :
             plan && plan.special === 'vault' ? ' · vault fence' : ''), index));
       });
@@ -726,9 +741,10 @@ var game = (function () {
       tiles.forEach(function (tile, index) {
         var unit = g.combat.unitAt(tile.row, tile.col);
         var skill = g.combat.pendingSkill;
-        var covered = !(skill && skill.targetsAllies) &&
+        var covered = unit && !g.combat.aimingPotion && !(skill && skill.targetsAllies) &&
           g.combat.targetCover(g.combat.currentUnit(), unit, skill);
-        target.add(new Option(unit.name + ' (' + tile.row + ', ' + tile.col + ')' +
+        target.add(new Option((unit ? unit.name : tile.terrain === TERRAIN.SHALLOW_WATER &&
+          skill?.id === 'icelance' ? 'Shallow water' : 'Square') + ' (' + tile.row + ', ' + tile.col + ')' +
           (covered ? ' · +' + covered + ' cover' : ''), index));
       });
       target.hidden = !tiles.length;
@@ -1169,14 +1185,10 @@ var game = (function () {
   /**
    * Host: build both parties, generate grid, and broadcast game_start.
    */
-  function _marketScenarioSelected() {
-    return new URLSearchParams(window.location.search).get('scenario') === 'market-road';
-  }
-
   function _hostStartMultiplayer() {
     var hostParty  = _buildQuickParty();
     var guestParty = _buildQuickParty();
-    var rawGrid    = _marketScenarioSelected() ? createMarketGrid() : generateStage(1);
+    var rawGrid    = createBattlefield(1, new URLSearchParams(window.location.search));
     var gridData   = _serializeGrid(rawGrid);
     var weatherKey = (function () {
       var keys = Object.keys(WEATHER_TYPES);
@@ -1296,19 +1308,8 @@ var game = (function () {
     g.enemies = allUnits.filter(function (u) { return u.isEnemy; });
 
     // ── Place units on grid ───────────────────────────────────────────────
-    var pSpawns = grid.playerSpawns.slice();
-    var eSpawns = grid.enemySpawns.slice();
-
-    hostUnits.forEach(function (u, i) {
-      var sp = pSpawns[i] || { row: i, col: 0 };
-      u.gridRow = sp.row; u.gridCol = sp.col;
-      grid.tiles[sp.row][sp.col].unit = u;
-    });
-    guestUnits.forEach(function (u, i) {
-      var sp = eSpawns[i] || { row: grid.size - 1 - i, col: grid.size - 1 };
-      u.gridRow = sp.row; u.gridCol = sp.col;
-      grid.tiles[sp.row][sp.col].unit = u;
-    });
+    _placeBattleTeam(grid, hostUnits, grid.playerSpawns);
+    _placeBattleTeam(grid, guestUnits, grid.enemySpawns);
 
     // ── Init scene ────────────────────────────────────────────────────────
     g.scene = new GameScene();

@@ -46,7 +46,7 @@ ScenarioEditor.prototype.init = function(canvasId) {
   
   this.engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true }, true);
   this.scene = new BABYLON.Scene(this.engine);
-  this.scene.clearColor = new BABYLON.Color4(0.05, 0.07, 0.14, 1);
+  this.scene.clearColor = new BABYLON.Color4(0.066, 0.10, 0.112, 1);
   
   console.log('✅ [EDITOR] Engine and scene created');
   
@@ -79,7 +79,7 @@ ScenarioEditor.prototype.init = function(canvasId) {
   // Render loop
   var self = this;
   this.engine.runRenderLoop(function() {
-    if (self.scene) self.scene.render();
+    if (self.scene && canvas.clientWidth && canvas.clientHeight) self.scene.render();
   });
   
   window.addEventListener('resize', function() { self.engine.resize(); });
@@ -94,12 +94,12 @@ ScenarioEditor.prototype.init = function(canvasId) {
 };
 
 /** Create a blank scenario with a default grid. */
-ScenarioEditor.prototype._createBlankScenario = function() {
+ScenarioEditor.prototype._createBlankScenario = function(size = GRID_SIZE) {
   return {
-    width: GRID_SIZE,
-    height: GRID_SIZE,
+    width: size,
+    height: size,
     name: 'New Scenario',
-    terrain: this._initTerrainGrid(),
+    terrain: Array.from({ length: size }, function () { return Array(size).fill('grass'); }),
     units: [],
     objectives: [],
     props: [],
@@ -108,21 +108,23 @@ ScenarioEditor.prototype._createBlankScenario = function() {
   };
 };
 
-/** Initialize a blank terrain grid (all grass). */
-ScenarioEditor.prototype._initTerrainGrid = function() {
-  var terrain = [];
-  for (var r = 0; r < GRID_SIZE; r++) {
-    terrain[r] = [];
-    for (var c = 0; c < GRID_SIZE; c++) {
-      terrain[r][c] = 'grass';
-    }
-  }
-  return terrain;
+ScenarioEditor.prototype.resetView = function () {
+  var camera = this.camera;
+  var width = this._scenario.width;
+  var aspect = Math.max(0.5, this.engine.getAspectRatio(camera));
+  camera.setTarget(BABYLON.Vector3.Zero());
+  camera.alpha = -Math.PI / 2;
+  camera.beta = Math.PI / 2.8;
+  camera.upperRadiusLimit = width * 3 * Math.max(1, 1 / aspect);
+  camera.radius = width * 1.65 * Math.max(1, 1 / aspect);
+  camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;
 };
 
 /** Render the scenario grid and units. */
 ScenarioEditor.prototype.render = function() {
   if (!this.scene) return;
+  Object.values(this._marketNodes || {}).forEach(function (node) { node.dispose(false, true); });
+  this._marketNodes = null;
   
   console.log('📐 [EDITOR] Starting render...');
   
@@ -130,17 +132,20 @@ ScenarioEditor.prototype.render = function() {
   var meshesToRemove = this.scene.meshes.filter(function(m) {
     return m.name !== 'camera' && !m.name.includes('Light');
   });
+  var materials = new Set(meshesToRemove.map(function (mesh) { return mesh.material; }).filter(Boolean));
   
   console.log('🗑️ [EDITOR] Removing', meshesToRemove.length, 'old meshes');
   
   meshesToRemove.forEach(function(m) {
     try { m.dispose(); } catch (e) {}
   });
+  materials.forEach(function (material) { material.dispose(); });
   
   // Create grid
   this._renderTerrainGrid();
   this._renderUnits();
   this._renderProps();
+  if (this.onMapChange) this.onMapChange();
   
   console.log('✅ [EDITOR] Render complete, total meshes:', this.scene.meshes.length);
 };
@@ -151,6 +156,8 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
   
   var self = this;
   var terrain = this._scenario.terrain;
+  var waterFlow = stageWaterRoute(this._scenario.market?.riverPath);
+  this._stageWaterFlow = waterFlow;
   var tileSize = 1;
   var centerOffset = GRID_SIZE / 2;
   
@@ -169,14 +176,14 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       
       // Position in grid
       var worldPos = self._gridToWorld(r, c);
-      tile.position = new BABYLON.Vector3(worldPos.x, terrainType === 'water' ? -0.055 : 0, worldPos.z);
+      tile.position = new BABYLON.Vector3(worldPos.x, stageFluid(terrainType) && terrainType !== 'ice' ? -0.065 : 0, worldPos.z);
       
       // Create material with terrain color
       var color = self._getTerrainColor(terrainType);
       var mat = new BABYLON.StandardMaterial('tileMat_' + r + '_' + c, self.scene);
-      mat.diffuseColor = color;
-      mat.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2);
-      mat.wireframe = false;
+      mat.diffuseColor.set(0, 0, 0);
+      mat.emissiveColor = color;
+      mat.disableLighting = true;
       tile.material = mat;
       
       // Enable picking
@@ -189,7 +196,8 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       };
       if (terrainType === 'forest') buildStageTrees(this.scene, worldPos, tileSize);
       addStageRelief(this.scene, tile, tileSize, terrainType, r, c,
-        function (rr, cc) { return terrain[rr] && terrain[rr][cc] === 'mountain'; });
+        function (rr, cc) { return terrain[rr] && terrain[rr][cc] === 'mountain'; },
+        waterFlow.get(r + ',' + c) || inferredWaterFlow(r, c, function (rr, cc) { return terrain[rr]?.[cc]; }));
       
       if (r === 0 && c === 0) {
         console.log('✅ [EDITOR] First tile created with metadata:', tile.metadata, 'pickable:', tile.isPickable);
@@ -205,42 +213,40 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
 ScenarioEditor.prototype._renderKitPreview = function () {
   var kit = this._scenario.market;
   if (!kit) return;
-  var self = this;
-  var exits = { straight: [0,2], bend: [0,1], tee: [0,1,3], cross: [0,1,2,3], end: [0] };
-  kit.roads.forEach(function (road) {
-    var center = self._gridToWorld(road.row, road.col);
-    exits[road.layout].forEach(function (exit) {
-      var direction = MARKET_DIRECTIONS[(exit - road.rotation + 4) % 4];
-      var strip = BABYLON.MeshBuilder.CreateLines('road-preview', { points: [
-        new BABYLON.Vector3(center.x, 0.07, center.z),
-        new BABYLON.Vector3(center.x + direction[1] * 0.5, 0.07, center.z + direction[0] * 0.5)
-      ] }, self.scene);
-      strip.color = BABYLON.Color3.FromHexString('#f3d29d');
-      strip.isPickable = false;
-    });
+  this._kitPitch = 1;
+  this._marketNodes = {};
+  this.gridToWorld = function (row, col) {
+    var spot = this._gridToWorld(row, col);
+    return new BABYLON.Vector3(spot.x, 0, spot.z);
+  };
+  this._loadMarketModel = GameScene.prototype._loadMarketModel;
+  this.renderMarketFeatures = GameScene.prototype.renderMarketFeatures;
+  this.renderRoomLoot = GameScene.prototype.renderRoomLoot;
+  this._labelPassage = GameScene.prototype._labelPassage;
+  var areas = new Map();
+  (kit.areas || []).forEach(function (area) {
+    area.cells.forEach(function ([row,col]) { areas.set(row + ',' + col, area.name); });
   });
-  kit.features.forEach(function (feature) {
-    var pos = self._gridToWorld(feature.row, feature.col);
-    var offset = MARKET_DIRECTIONS[feature.direction];
-    var marker = BABYLON.MeshBuilder.CreateBox('kit-feature-preview', {
-      width: offset && offset[0] ? 0.8 : 0.15,
-      depth: offset && offset[1] ? 0.8 : 0.24,
-      height: offset ? 0.29 : 0.15
-    }, self.scene);
-    marker.position.set(pos.x + (offset ? offset[1] / 2 : 0), offset ? 0.145 : 0.075,
-      pos.z + (offset ? offset[0] / 2 : 0));
-    marker.isPickable = false;
+  GameScene.prototype.renderKitSurfaces.call(this, {
+    market: kit, getTile: function (row,col) { return { area: areas.get(row + ',' + col) }; }
   });
 };
 
 /** Get terrain color. */
 ScenarioEditor.prototype._getTerrainColor = function(terrainType) {
   switch(terrainType) {
-    case 'grass': return new BABYLON.Color3(0.3, 0.7, 0.3);
-    case 'water': return new BABYLON.Color3(0.2, 0.4, 0.9);
-    case 'mountain': return new BABYLON.Color3(0.6, 0.5, 0.4);
-    case 'forest': return new BABYLON.Color3(0.15, 0.45, 0.15);
-    case 'lava': return new BABYLON.Color3(1, 0.4, 0.1);
+    case 'void': return new BABYLON.Color3(0.12, 0.14, 0.18);
+    case 'stone_floor': return new BABYLON.Color3(0.31, 0.30, 0.33);
+    case 'grass': return new BABYLON.Color3(0.34, 0.47, 0.33);
+    case 'water': return new BABYLON.Color3(0.20, 0.41, 0.57);
+    case 'shallow_water': return new BABYLON.Color3(0.21, 0.48, 0.54);
+    case 'lake': return new BABYLON.Color3(0.10, 0.29, 0.39);
+    case 'sand': return new BABYLON.Color3(0.64, 0.51, 0.34);
+    case 'gravel_road': return new BABYLON.Color3(0.46, 0.40, 0.34);
+    case 'riverbank': return new BABYLON.Color3(0.48, 0.46, 0.33);
+    case 'mountain': return new BABYLON.Color3(0.43, 0.40, 0.35);
+    case 'forest': return new BABYLON.Color3(0.23, 0.35, 0.28);
+    case 'lava': return new BABYLON.Color3(0.71, 0.27, 0.14);
     case 'cobblestone_road': return new BABYLON.Color3(0.68, 0.53, 0.36);
     default: return new BABYLON.Color3(0.5, 0.5, 0.5);
   }
@@ -248,53 +254,18 @@ ScenarioEditor.prototype._getTerrainColor = function(terrainType) {
 
 /** Render grid lines for visual reference. */
 ScenarioEditor.prototype._renderGridLines = function() {
-  var self = this;
   var size = this._scenario.width;
-  var centerOffset = size / 2;
-  
-  console.log('📏 [EDITOR] Creating grid lines for', size, 'x', size, 'grid');
-  
-  var lineCount = 0;
-  var gridMat = this._getGridMaterial('#666666');
-  
-  // Draw horizontal and vertical lines
+  var half = size / 2;
+  var lines = [];
   for (var i = 0; i <= size; i++) {
-    // Horizontal line
-    var hStart = new BABYLON.Vector3(-centerOffset, 0.02, -centerOffset + i);
-    var hEnd = new BABYLON.Vector3(size - centerOffset, 0.02, -centerOffset + i);
-    var hLine = BABYLON.MeshBuilder.CreateTube('gridH_' + i, {
-      path: [hStart, hEnd],
-      radius: 0.08,
-      updatable: false
-    }, this.scene);
-    hLine.material = gridMat;
-    lineCount++;
-    
-    // Vertical line
-    var vStart = new BABYLON.Vector3(-centerOffset + i, 0.02, -centerOffset);
-    var vEnd = new BABYLON.Vector3(-centerOffset + i, 0.02, size - centerOffset);
-    var vLine = BABYLON.MeshBuilder.CreateTube('gridV_' + i, {
-      path: [vStart, vEnd],
-      radius: 0.08,
-      updatable: false
-    }, this.scene);
-    vLine.material = gridMat;
-    lineCount++;
+    var edge = i - half;
+    lines.push([new BABYLON.Vector3(-half, 0.012, edge), new BABYLON.Vector3(half, 0.012, edge)]);
+    lines.push([new BABYLON.Vector3(edge, 0.012, -half), new BABYLON.Vector3(edge, 0.012, half)]);
   }
-  
-  console.log('✅ [EDITOR] Grid lines created:', lineCount);
-};
-
-/** Get grid line material. */
-ScenarioEditor.prototype._getGridMaterial = function(hexColor) {
-  var mat = new BABYLON.StandardMaterial('gridMat_' + Math.random(), this.scene);
-  var rgb = parseInt(hexColor.slice(1), 16);
-  mat.emissiveColor = new BABYLON.Color3(
-    ((rgb >> 16) & 255) / 255,
-    ((rgb >> 8) & 255) / 255,
-    (rgb & 255) / 255
-  );
-  return mat;
+  var grid = BABYLON.MeshBuilder.CreateLineSystem('editor-grid', { lines: lines }, this.scene);
+  grid.color = new BABYLON.Color3(0.20, 0.29, 0.27);
+  grid.alpha = 0.65;
+  grid.isPickable = false;
 };
 
 /** Create a single terrain tile mesh. */
@@ -309,7 +280,7 @@ ScenarioEditor.prototype._renderUnits = function() {
   
   var self = this;
   this._scenario.units.forEach(function(unit, idx) {
-    var pos = self._gridToWorld(unit.gridRow, unit.gridCol);
+    var pos = self._gridToWorld(unit.row, unit.col);
     
     // Create a cylinder with team color
     var cylinder = BABYLON.MeshBuilder.CreateCylinder('unit_' + idx, {
@@ -326,10 +297,10 @@ ScenarioEditor.prototype._renderUnits = function() {
     }
     
     var mat = new BABYLON.StandardMaterial('unitMat_' + idx, self.scene);
-    mat.diffuse = teamColor;
-    mat.specularColor = new BABYLON.Color3(1, 1, 1);
+    mat.diffuseColor = teamColor;
+    mat.specularColor.set(0.18, 0.18, 0.18);
     cylinder.material = mat;
-    cylinder.metadata = { unitIdx: idx, unitId: unit.id };
+    cylinder.metadata = { type: 'unit', unitIdx: idx };
     cylinder.isPickable = true;
   });
 };
@@ -339,7 +310,7 @@ ScenarioEditor.prototype._renderProps = function() {
   if (!this._scenario || !this._scenario.props) return;
   
   var self = this;
-  this._scenario.props.forEach(function(prop, idx) {
+  this._propManager.props.forEach(function(prop, idx) {
     var pos = self._gridToWorld(prop.gridRow, prop.gridCol);
     
     // Create a simple cube for props
@@ -350,10 +321,10 @@ ScenarioEditor.prototype._renderProps = function() {
     
     // Prop color (brownish)
     var mat = new BABYLON.StandardMaterial('propMat_' + idx, self.scene);
-    mat.diffuse = new BABYLON.Color3(0.6, 0.45, 0.27);
+    mat.diffuseColor = new BABYLON.Color3(0.6, 0.45, 0.27);
     mat.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2);
     box.material = mat;
-    box.metadata = { propIdx: idx, propId: prop.id };
+    box.metadata = { type: 'prop', propIdx: idx };
     box.isPickable = true;
   });
 };
@@ -371,46 +342,14 @@ ScenarioEditor.prototype._gridToWorld = function(row, col) {
 ScenarioEditor.prototype._setupGridInteraction = function() {
   var self = this;
   
-  console.log('🖱️ [EDITOR] Setting up click/pointer interaction');
-  
   this.scene.onPointerObservable.add(function(pointerInfo) {
-    if (pointerInfo.type !== BABYLON.PointerEventTypes.POINTERDOWN) return;
-    
-    console.log('🖱️ [EDITOR] Pointer down at:', self.scene.pointerX, self.scene.pointerY);
-    
-    var pickResult = self.scene.pick(
-      self.scene.pointerX,
-      self.scene.pointerY,
-      function(mesh) { return mesh.isPickable; }
-    );
-    
-    console.log('🎯 [EDITOR] Pick result:', pickResult ? (pickResult.hit ? 'HIT' : 'MISS') : 'NULL');
-    
-    if (!pickResult || !pickResult.hit) {
-      console.log('⚠️ [EDITOR] No hit detected');
-      return;
-    }
-    
-    var mesh = pickResult.pickedMesh;
-    console.log('🎯 [EDITOR] Hit mesh:', mesh ? mesh.name : 'NULL', 'metadata:', mesh ? mesh.metadata : 'NULL');
-    
-    if (!mesh || !mesh.metadata) {
-      console.log('⚠️ [EDITOR] No mesh or metadata');
-      return;
-    }
-    
-    if (mesh.metadata.type === 'terrain') {
-      // Terrain tile clicked
-      console.log('✅ [EDITOR] Terrain tile clicked at row:', mesh.metadata.row, 'col:', mesh.metadata.col);
-      self._onTerrainTileClick(mesh.metadata.row, mesh.metadata.col);
-    } else if (mesh.metadata.type === 'unit') {
-      // Unit clicked
-      self._onUnitClick(mesh.metadata.unitIdx);
-    } else if (mesh.metadata.type === 'prop') {
-      // Prop clicked
-      self._onPropClick(mesh.metadata.propIdx);
-    }
-  });
+    if (pointerInfo.event.button !== 0) return;
+    var meta = pointerInfo.pickInfo?.pickedMesh?.metadata;
+    if (!meta) return;
+    if (meta.type === 'terrain') self._onTerrainTileClick(meta.row, meta.col);
+    else if (meta.type === 'unit') self._onUnitClick(meta.unitIdx);
+    else if (meta.type === 'prop') self._onPropClick(meta.propIdx);
+  }, BABYLON.PointerEventTypes.POINTERTAP);
 };
 
 /** Handle terrain tile click. */
@@ -419,19 +358,22 @@ ScenarioEditor.prototype._onTerrainTileClick = function(row, col) {
   this._selectedTile = { row: row, col: col };
   this._selectedUnit = null;
   this._selectedProp = null;
+  if (this._unitConfigEl) this._unitConfigEl.replaceChildren();
   
   if (this._paintMode === 'terrain') {
     // Paint terrain
     var piece = document.getElementById('editor-road-layout').value;
-    var bridge = this._currentTerrain === 'cobblestone_road' && piece === 'bridge';
-    if (bridge && this._scenario.terrain[row][col] !== 'water' &&
+    var road = this._currentTerrain === 'cobblestone_road';
+    var surface = document.getElementById('editor-road-surface').value;
+    var bridge = road && piece === 'bridge';
+    if (bridge && !['water', 'shallow_water'].includes(this._scenario.terrain[row][col]) &&
         !(this._scenario.market && this._scenario.market.roads.some(function (road) {
           return road.bridge && road.row === row && road.col === col;
         }))) {
       document.getElementById('editor-status-text').textContent = 'Paint water before placing a bridge.';
       return;
     }
-    this._scenario.terrain[row][col] = this._currentTerrain;
+    this._scenario.terrain[row][col] = road && !bridge && surface === 'gravel' ? 'gravel_road' : this._currentTerrain;
     var market = this._scenario.market;
     if (!market && this._currentTerrain === 'cobblestone_road') {
       market = this._scenario.market = { roads: [], features: [], losses: {} };
@@ -440,7 +382,7 @@ ScenarioEditor.prototype._onTerrainTileClick = function(row, col) {
       market.roads = market.roads.filter(function (road) { return road.row !== row || road.col !== col; });
       if (this._currentTerrain === 'cobblestone_road') {
         market.roads.push({ row: row, col: col,
-          layout: bridge ? 'straight' : piece, bridge: bridge,
+          layout: bridge ? 'straight' : piece, bridge: bridge, surface: surface,
           rotation: Number(document.getElementById('editor-road-rotation').value) });
       }
     }
@@ -469,7 +411,7 @@ ScenarioEditor.prototype.placeBrickBuilding = function (row, col) {
     var type = grid[r] && grid[r][c];
     return !!(type && TERRAIN[type.toUpperCase()] && TERRAIN[type.toUpperCase()].passable);
   }
-  if (!['grass', 'dirt_path'].includes(terrain) ||
+  if (!['grass', 'dirt_path', 'sand'].includes(terrain) ||
       !stampTownBuilding(market, this._scenario.width, row, col, direction, walkable, {
         backDoor: document.getElementById('editor-back-door').checked,
         fence: document.getElementById('editor-yard-fence').checked
@@ -498,16 +440,15 @@ ScenarioEditor.prototype._onUnitClick = function(unitIdx) {
 
 /** Place a new prop at grid position. */
 ScenarioEditor.prototype._placePropAt = function(row, col) {
-  var prop = this._propManager.addProp(row, col, this._currentProp);
-  this._scenario.props.push(prop);
-  console.log('✅ [EDITOR] Placed prop:', PROP_TYPES[this._currentProp].name);
+  if (this._propManager.getPropAt(row, col)) return;
+  this._propManager.addProp(row, col, this._currentProp);
   this.render();
 };
 
 /** Handle prop click. */
 ScenarioEditor.prototype._onPropClick = function(propIdx) {
   console.log('📦 [EDITOR] Prop clicked:', propIdx);
-  this._selectedProp = this._scenario.props[propIdx];
+  this._selectedProp = this._propManager.props[propIdx];
   this._selectedTile = null;
   this._selectedUnit = null;
   this._updatePropConfigPanel();
@@ -515,10 +456,17 @@ ScenarioEditor.prototype._onPropClick = function(propIdx) {
 
 /** Place a new unit at grid position. */
 ScenarioEditor.prototype._placeUnitAt = function(row, col) {
+  var terrain = TERRAIN[this._scenario.terrain[row][col].toUpperCase()];
+  if (!terrain.passable || this._scenario.units.some(function (unit) {
+    return unit.row === row && unit.col === col;
+  })) {
+    document.getElementById('editor-status-text').textContent = 'Place units on clear, walkable tiles.';
+    return;
+  }
   var unit = {
     id: 'unit_' + Date.now(),
-    gridRow: row,
-    gridCol: col,
+    row: row,
+    col: col,
     classId: this._currentClass,
     gender: this._currentGender,
     team: this._currentTeam,
@@ -540,7 +488,7 @@ ScenarioEditor.prototype._updateUnitConfigPanel = function() {
   
   // Build HTML for unit config
   var html = '<h4>Unit Configuration</h4>' +
-    '<p>ID: ' + unit.id + '</p>' +
+    '<p>Row ' + unit.row + ', column ' + unit.col + '</p>' +
     '<label>Class: <select id="editor-unit-class">' +
       '<option value="warrior" ' + (unit.classId === 'warrior' ? 'selected' : '') + '>Warrior</option>' +
       '<option value="mage" ' + (unit.classId === 'mage' ? 'selected' : '') + '>Mage</option>' +
@@ -554,7 +502,7 @@ ScenarioEditor.prototype._updateUnitConfigPanel = function() {
     '<label>Team: <select id="editor-unit-team">' +
       '<option value="1" ' + (unit.team === 1 ? 'selected' : '') + '>Team 1 (Player)</option>' +
       '<option value="2" ' + (unit.team === 2 ? 'selected' : '') + '>Team 2 (Enemy)</option>' +
-      '<option value="3" ' + (unit.team === 3 ? 'selected' : '') + '>Team 3</option>' +
+      '<option value="3" ' + (unit.team === 3 ? 'selected' : '') + '>AI ally · Team 3</option>' +
     '</select></label>' +
     '<button id="editor-delete-unit">🗑️ Delete Unit</button>';
   
@@ -592,8 +540,23 @@ ScenarioEditor.prototype._updateUnitConfigPanel = function() {
 
 /** Update the prop configuration panel with selected prop info. */
 ScenarioEditor.prototype._updatePropConfigPanel = function() {
-  if (!this._selectedProp) return;
-  // Will be implemented in editorManager
+  var prop = this._selectedProp;
+  var panel = this._unitConfigEl;
+  if (!prop || !panel) return;
+  var title = document.createElement('h4');
+  title.textContent = prop.type.name;
+  var info = document.createElement('p');
+  info.textContent = 'Row ' + prop.gridRow + ', column ' + prop.gridCol + ' · Editor prop';
+  var remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = 'Remove prop';
+  remove.onclick = () => {
+    this._propManager.deleteProp(prop.id);
+    this._selectedProp = null;
+    panel.replaceChildren();
+    this.render();
+  };
+  panel.replaceChildren(title, info, remove);
 };
 
 /** Set the paint mode. */
@@ -653,9 +616,17 @@ ScenarioEditor.prototype.loadScenario = function(name) {
     return null;
   }
   
-  this._scenario = JSON.parse(json);
-  
-  // Load Phase 2 data
+  this.setScenario(JSON.parse(json));
+  return this._scenario;
+};
+
+ScenarioEditor.prototype.setScenario = function (scenario) {
+  scenario.units = scenario.units.map(function ({ gridRow, gridCol, ...unit }) {
+    return Object.assign(unit, { row: unit.row ?? gridRow, col: unit.col ?? gridCol });
+  });
+  this._scenario = scenario;
+  this._selectedTile = this._selectedUnit = this._selectedProp = null;
+  if (this._unitConfigEl) this._unitConfigEl.replaceChildren();
   this._objectiveManager.fromJSON(this._scenario.objectives || []);
   this._propManager.fromJSON(this._scenario.props || []);
   this._aiManager.fromJSON(this._scenario.aiConfigs || {});
@@ -665,9 +636,8 @@ ScenarioEditor.prototype.loadScenario = function(name) {
     this._campaignManager.currentCampaign = null;
   }
   
-  console.log('📂 [EDITOR] Loaded scenario:', name);
+  this.resetView();
   this.render();
-  return this._scenario;
 };
 
 /** Get scenario as JSON. */

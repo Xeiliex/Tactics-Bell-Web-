@@ -20,7 +20,7 @@ module terrain_road_tile(flat=50, thickness=5, width=16, layout="straight", rota
         layout=="cross" || layout=="end", "Unknown road layout.");
     step=square_grid ? 90 : 60;
     exits=square_grid
-        ? (layout=="straight" ? [0,2] : layout=="bend" ? [0,1] :
+        ? (layout=="straight" ? [0,2] : layout=="bend" ? [0,3] :
             layout=="tee" ? [0,1,3] : layout=="cross" ? [0,1,2,3] : [0])
         : layout=="straight" ? [0,3] :
         layout=="bend" ? [0,2] :

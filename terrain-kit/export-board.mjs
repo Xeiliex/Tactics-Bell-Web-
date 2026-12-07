@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import relief from '../public/js/terrainRelief.js';
+import { ridgeTile } from './ridge-tile.mjs';
 
 const [input, output] = process.argv.slice(2);
 if (!input || !output) throw new Error('Usage: node export-board.mjs stage.json board.scad');
@@ -29,7 +31,7 @@ function place(part, x, y, z = 0, rotation = 0) {
 
 for (const floor of kit.floors || []) {
   const [x, y] = cell(floor.row, floor.col);
-  surfaces.set(`${x},${y}`, { part: 'timber-floor', rotation: 0 });
+  surfaces.set(`${x},${y}`, { part: 'timber-floor', rotation: 0, floor });
 }
 for (const road of kit.roads || []) {
   if (!layouts.includes(road.layout) || !Number.isInteger(road.rotation)) {
@@ -37,21 +39,35 @@ for (const road of kit.roads || []) {
   }
   const [x, y] = cell(road.row, road.col);
   surfaces.set(`${x},${y}`, {
-    part: road.bridge ? 'river-bridge' : 'road-' + road.layout, rotation: road.rotation * 90
+    part: road.bridge ? 'river-bridge' : 'road-' + road.layout, rotation: road.rotation * 90,
+    street: road.bridge ? null : road.surface
   });
 }
 const colors = { grass: 'DarkSeaGreen', forest: 'ForestGreen', water: 'SteelBlue',
-  dirt_path: 'Tan', mountain: 'SlateGray', lava: 'IndianRed' };
+  shallow_water: 'CadetBlue', lake: 'MidnightBlue', ice: 'LightBlue', sand: 'BurlyWood',
+  riverbank: 'DarkKhaki', dirt_path: 'Tan', mountain: 'SlateGray', lava: 'IndianRed', stone_floor: 'DimGray' };
+const isRidge = (row, col) => scenario.terrain[row]?.[col] === 'mountain';
 for (let row = 0; row < scenario.height; row++) {
   for (let col = 0; col < scenario.width; col++) {
     const [x, y] = cell(row, col);
     const surface = surfaces.get(`${x},${y}`);
     const terrain = scenario.terrain[row][col];
+    if (terrain === 'void') continue;
     if (surface) {
+      if (surface.street === 'gravel' || surface.street === 'cobblestone') {
+        lines.push(`// Street surface at row ${row}, column ${col}: ${surface.street}`);
+      }
       place(surface.part, x, y, 0, surface.rotation);
-      if (surface.part === 'timber-floor') place('town-roof', x, y, 49);
+      if (surface.part === 'timber-floor') {
+        if (surface.floor.roof !== false && !surface.floor.roofCollapsed) place('town-roof', x, y, 49);
+        if (surface.floor.furnished !== false) {
+          place('oak-table', x-13, y-13, 5);
+          place('oak-bench', x+13, y-13, 5);
+        }
+      }
     }
-    else lines.push(`color("${colors[terrain] || 'DarkSeaGreen'}") translate([${x - 25},${y - 25},0]) cube([50,50,5]);`);
+    else if (terrain === 'mountain') lines.push(ridgeTile(row, col, x, y, isRidge, relief.ridgeHeight));
+    else lines.push(`color("${colors[terrain] || 'DarkSeaGreen'}") translate([${x - 25},${y - 25},0]) cube([50,50,${['water','lake','shallow_water'].includes(terrain) ? 2 : 5}]);`);
   }
 }
 
@@ -71,6 +87,10 @@ for (const feature of kit.features || []) {
     place(feature.hp ? 'yard-fence' : 'rubble', cx, cy, 5, angle);
     continue;
   }
+  if (feature.material === 'rock') {
+    place('rock-wall', cx, cy, 5, angle);
+    continue;
+  }
   for (const side of [-1, 1]) {
     const offset = side * 20.25;
     place('wall-post', cx + (dc ? 0 : offset), cy + (dc ? offset : 0),
@@ -79,7 +99,26 @@ for (const feature of kit.features || []) {
   const prefix = feature.material === 'brick' ? 'brick-' : 'wall-';
   const panel = prefix + (feature.kind === 'wall' ? (feature.hp === 1 ? 'damaged' : 'intact') : feature.kind);
   place(feature.hp ? panel : 'rubble', cx, cy, 5, angle);
+  if (feature.hp && feature.kind === 'door' && feature.locked) place('lock-leaf', cx, cy, 5, angle);
   if (feature.hp && feature.kind === 'window') place('window-frame', cx, cy, 20.125, angle);
+}
+
+for (const loot of kit.loot || []) {
+  const [x, y] = cell(loot.row, loot.col);
+  place('supply-chest', x+13, y+13, 5);
+  const asset = loot.item === 'lockpick-kit' ? 'lockpick-token' :
+    loot.item?.startsWith('key:') ? 'key-token' : 'potion-vial';
+  if (!loot.taken) place(asset, x+13, y+13, 10.8);
+}
+
+for (const link of kit.links || []) {
+  lines.push('// ' + link.name.replace(/[\r\n]/g, ' '));
+  link.ends.forEach(([row, col], end) => {
+    const [x, y] = cell(row, col);
+    const asset = link.kind === 'mouth' && end === 0 ? 'cave-mouth' :
+      link.kind === 'ladder' ? 'attic-ladder' : 'stone-steps';
+    place(asset, x, y, 5);
+  });
 }
 
 writeFileSync(output, lines.join('\n') + '\n');

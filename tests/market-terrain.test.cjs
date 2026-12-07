@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const scripts = ['data', 'grid', 'marketTerrain', 'combat'];
+const scripts = ['data', 'grid', 'marketTerrain', 'character', 'editorBattle', 'combat'];
 const source = scripts.map(name => fs.readFileSync(
   path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
 
@@ -28,6 +28,7 @@ test('Fireball miss breaches the market wall and replays the same damage remotel
       };
       const ui = new Proxy({}, { get: () => noop });
       const combat = new Combat(grid, [mage, target], scene, ui, noop, noop);
+      combat.buildTurnOrder();
       combat.localPlayerIndices = new Set([0]);
       combat.nextUnit = noop;
       combat.checkEndConditions = () => false;
@@ -118,30 +119,75 @@ test('doorways admit units, windows admit ranged shots with cover, and breaches 
   `, { assert });
 });
 
-test('town seeds repeat the same board, with connected road exits and usable rooms', () => {
+test('seeded terrain survives scenario export and keeps roads, river and lots connected', () => {
   vm.runInNewContext(source + `
-    function snapshot(grid) {
-      return JSON.stringify([grid.market, grid.tiles.map(row => row.map(tile => tile.terrain.name))]);
+    function snapshot(seed) {
+      return JSON.stringify(createEditorTemplate(createMarketGrid(seed), 'Town'));
     }
-    const first = createMarketGrid(24);
-    assert.equal(snapshot(first), snapshot(createMarketGrid(24)));
-    assert.notEqual(snapshot(first), snapshot(createMarketGrid(25)));
-    assert.equal(first.findPath(4, 4, 4, 5, 1).length, 1);
-    assert.equal(first.size, 16);
-    assert.equal(first.market.floors.length, 9);
-    for (const seed of [0, 24, 25, -1]) {
+    const first = JSON.parse(snapshot(24));
+    const other = JSON.parse(snapshot(25));
+    assert.equal(snapshot(24), snapshot(24));
+    assert.notEqual(JSON.stringify(first.terrain), JSON.stringify(other.terrain));
+    assert.notEqual(JSON.stringify(first.market.roads), JSON.stringify(other.market.roads));
+    assert.notEqual(JSON.stringify(first.market.floors), JSON.stringify(other.market.floors));
+    assert.equal(first.market.seed, 24);
+    assert.equal(first.width, 16);
+    assert.equal(JSON.stringify(createBattlefield(1, { get: () => null }).market), JSON.stringify(first.market));
+    assert.equal(createBattlefield(1, { get: key => key === 'seed' ? '25' : null }).market.seed, 25);
+    assert.equal(createBattlefield(2, { get: () => null }).market.seed, 25);
+    assert.equal(createMarketGrid().findPath(4, 4, 4, 5, 1).length, 1);
+    const restored = buildEditorBattle(first).grid;
+    assert.equal(JSON.stringify(restored.market), JSON.stringify(first.market));
+    assert.ok(restored.findPath(first.units[0].row, first.units[0].col, first.units[1].row, first.units[1].col));
+
+    const ports = { straight: [0,2], bend: [0,1], tee: [0,1,3], cross: [0,1,2,3], end: [0] };
+    const directions = road => ports[road.layout].map(port => (port - road.rotation + 4) % 4);
+    for (const seed of [...Array.from({length:128}, (_, i) => i - 64), Number.MAX_SAFE_INTEGER]) {
       const grid = createMarketGrid(seed);
       const roads = new Map(grid.market.roads.map(road => [road.row + ',' + road.col, road]));
-      const ports = { straight: [0,2], cross: [0,1,2,3], end: [0] };
-      for (const road of roads.values()) {
-        for (const port of ports[road.layout]) {
-          const direction = (port - road.rotation + 4) % 4;
+      const [start] = grid.playerSpawns;
+      const [finish] = grid.enemySpawns;
+      const seen = new Set();
+      const exits = [];
+      const queue = [roads.get(start.row + ',' + start.col)];
+      while (queue.length) {
+        const road = queue.pop();
+        if (seen.has(road)) continue;
+        seen.add(road);
+        for (const direction of directions(road)) {
           const [dr, dc] = MARKET_DIRECTIONS[direction];
-          if (!grid.getTile(road.row + dr, road.col + dc)) continue;
+          if (!grid.getTile(road.row + dr, road.col + dc)) {
+            exits.push(direction);
+            continue;
+          }
           const neighbour = roads.get((road.row + dr) + ',' + (road.col + dc));
-          assert.ok(neighbour && ports[neighbour.layout].some(next =>
-            (next - neighbour.rotation + 4) % 4 === (direction + 2) % 4));
+          assert.ok(neighbour && directions(neighbour).includes((direction + 2) % 4));
+          queue.push(neighbour);
         }
+      }
+      assert.equal(seen.size, roads.size);
+      assert.equal(exits.sort().join(','), '0,1,2,3');
+      assert.ok(grid.market.roads.some(road => road.layout === 'bend'));
+      const bridges = grid.market.roads.filter(road => road.bridge);
+      assert.equal(bridges.length, 1);
+      const [bridge] = bridges;
+      assert.equal(directions(bridge).sort().join(','), '1,3');
+      assert.equal(grid.getTile(bridge.row - 1, bridge.col).terrain, TERRAIN.WATER);
+      assert.equal(grid.getTile(bridge.row + 1, bridge.col).terrain, TERRAIN.WATER);
+      const bridgeTile = grid.getTile(bridge.row, bridge.col);
+      assert.ok(grid.findPath(start.row, start.col, finish.row, finish.col).includes(bridgeTile));
+      bridgeTile.terrain = TERRAIN.WATER;
+      assert.equal(grid.findPath(start.row, start.col, finish.row, finish.col), null);
+      bridgeTile.terrain = TERRAIN.COBBLESTONE_ROAD;
+      assert.ok(grid.tiles.flat().some(tile => tile.terrain === TERRAIN.MOUNTAIN));
+      assert.ok(grid.tiles.flat().some(tile => tile.terrain === TERRAIN.RIVERBANK));
+      assert.ok(grid.market.floors.length >= 8);
+      assert.equal(grid.market.loot.length, 2);
+      for (const lot of grid.market.floors) {
+        const [dr, dc] = MARKET_DIRECTIONS[lot.doorDirection];
+        assert.ok(roads.has((lot.row + dr) + ',' + (lot.col + dc)));
+        assert.equal(grid.findPath(lot.row + dr, lot.col + dc, lot.row, lot.col, 1).length, 1);
+        assert.ok(grid.findPath(start.row, start.col, lot.row, lot.col));
       }
     }
   `, { assert });

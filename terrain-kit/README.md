@@ -6,6 +6,8 @@ From the repository root, run `node terrain-kit/export-kit.mjs` to generate prin
 
 To build the same map on the tabletop, download its JSON from the Stage Editor and run `node terrain-kit/export-board.mjs stage.json board.scad`. It produces an assembled OpenSCAD preview and lists the kit parts needed. Print individual pieces via `KitAssets.scad` or the exporter.
 
+For generated towns, the export preserves road and bridge rotations, uses recessed river cells, and samples the same ridge slopes as the game at 50 mm per square. The assembled preview contains the terrain geometry. The parts list counts the reusable kit pieces.
+
 | Action | Shared rule |
 | --- | --- |
 | Bridge | Cross as ordinary road terrain. |
@@ -13,6 +15,14 @@ To build the same map on the tabletop, download its JSON from the Stage Editor a
 | Vault | Spend a move to cross a fence edge into an adjacent empty square. Requires at least two squares of movement. |
 | Hide | Spend an action on a forest square. Enemies farther than one orthogonal square cannot target the unit directly until it attacks or leaves the forest. |
 | Cover | A ranged attack through a window or over a fence gives the target +2 hit DC. An intact stall in the target square grants the same bonus. Cover does not stack. |
+| Take potion | Spend an action in a square with a stocked chest. Move the vial marker from the board to the acting character's inventory. Each stocked chest starts with one vial. |
+| Throw potion | Spend an action and remove one vial from the thrower's inventory. Choose a visible square up to three orthogonal steps away, including the thrower's square. Heal each living character in the impact square or its four orthogonal neighbors by up to 6 HP, capped at maximum HP. Use the same wall line-of-sight rules from impact to each adjacent character. |
+| Stairs, ladder or cave mouth | Mark both landings with the same name. Cross between unoccupied paired squares for one movement step. Attacks and splash do not pass between paired squares. |
+| Locked door | Place a removable leaf in the door frame. It blocks movement and sight. From either adjacent square, spend an action to try the lock. Archer and Ranger roll d20 + 2, or any class with a lockpick kit rolls d20 if untrained. Remove the leaf on a success. The matching key removes it without a roll. Keep the tools and key after use. |
 | Missed Fireball | Roll a d4 for one-square scatter (north, east, south, west). Destroy fragile features and advance structural damage at impact. Each marked feature destroyed costs the caster's side one scenario point. |
 
 Wind and physics affect visual debris. The resolved wall state and rubble marker control movement and sight in both editions.
+
+For turn order, arrange living characters from highest to lowest Speed at the start of each round. Remove a character from the pending queue when they act, skip, or are defeated. Haste moves a pending ally to the front of the queue. A successful Ice Lance moves a surviving target with a pending turn to the back. Start the next round in Speed order again.
+
+**Hillside House** uses the same square pitch and figure scale as Market Road. Lay out the cellar, upper floor, attic and cave as separate linked sections. Use the gate key from the cellar at the cave gate. The board export names each passage and places the stair, ladder, rock and gate parts. Match the paired landings using the printed placement plan.
