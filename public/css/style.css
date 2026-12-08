@@ -25,8 +25,6 @@
 
   /* Magical Accents */
   --magic-purple:  #443d4e;   /* dark purple-gray */
-  --magic-blue:    #656d5b;   /* muted blue-green */
-  --magic-green:   #656d5b;   /* enchanted green */
   --fire-orange:   #d9ce83;   /* warm accent */
 
   /* UI Element Colors */
@@ -35,6 +33,13 @@
   --border-silver: rgba(101, 109, 91, 0.5); /* sage border */
   --glow-gold:     rgba(217, 206, 131, 0.8); /* warm glow */
   --glow-purple:   rgba(68, 61, 78, 0.6);  /* subtle glow */
+
+  /* Fallback for workspace.css variables (game UI) */
+  --panel:         rgba(68, 56, 52, 0.95);
+  --border:        rgba(101, 109, 91, 0.5);
+  --gold:          #d9ce83;
+  --cyan:          #74a8a0;
+  --purple:        #5e4b8b;
 
   /* Typography */
   --font-medieval: 'Cinzel', serif;      /* ornate medieval font */
@@ -50,7 +55,7 @@ html, body {
   overflow: hidden;
   background-image:
     radial-gradient(circle at 20% 80%, var(--magic-purple) 0%, transparent 50%),
-    radial-gradient(circle at 80% 20%, var(--magic-blue) 0%, transparent 50%),
+    radial-gradient(circle at 80% 20%, var(--fire-orange) 0%, transparent 50%),
     linear-gradient(45deg, var(--shadow-dark) 0%, var(--earth-brown) 100%);
   background-attachment: fixed;
 }
@@ -1110,13 +1115,14 @@ html, body {
   position: absolute;
   bottom: 12px; left: 12px;
   background: var(--panel);
-  border: 2px solid var(--border);
-  border-radius: 14px;
-  padding: 12px 16px;
-  display: flex; gap: 14px; align-items: center;
-  min-width: 260px;
+  border: 2px solid var(--border-gold);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex; gap: 12px; align-items: center;
+  min-width: 240px; max-width: 320px;
   transition: opacity 0.2s;
   pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 #unit-panel.hidden { display: none; }
 
@@ -1125,7 +1131,10 @@ html, body {
   position: absolute;
   top: 104px; left: 12px;
   bottom: auto;
-  display: flex; flex-direction: column; gap: 5px;
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   /* display-only — clicks must always pass through to canvas / action menu */
   pointer-events: none;
   z-index: 5;
@@ -1134,11 +1143,13 @@ html, body {
 .party-card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 10px;
-  min-width: 150px; max-width: 190px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  min-width: 130px; max-width: 170px;
   opacity: 0.93;
   backdrop-filter: blur(4px);
+  flex-shrink: 0;
+  transition: border-color 0.2s ease;
 }
 .party-card-player { border-color: rgba(201,162,39,0.50); }
 .party-card-dead   { opacity: 0.30; }
@@ -1148,7 +1159,7 @@ html, body {
 }
 .party-card-emoji { font-size: 16px; line-height: 1; flex-shrink: 0; }
 .party-card-name  {
-  font-family: var(--font-title); font-size: 13px;
+  font-family: var(--font-title); font-size: 12px;
   color: #e8dcc8; letter-spacing: 0.5px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -2549,4 +2560,145 @@ html, body {
 @keyframes loading-spin-reverse {
   0% { transform: rotate(360deg); }
   100% { transform: rotate(0deg); }
+}
+
+/* ────────────────────────────────────────
+   NPC DIALOGUE SCREEN
+──────────────────────────────────────── */
+#screen-npc-dialogue {
+  background: radial-gradient(ellipse at center, #1a1408 0%, #0e0c08 75%);
+  flex-direction: column;
+  justify-content: center;
+  z-index: 180;
+  overflow-y: auto;
+}
+
+.npc-dialogue-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 28px 24px;
+  background: rgba(14, 12, 8, 0.90);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+.npc-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+[data-npc-name] {
+  font-family: var(--font-title);
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: var(--gold);
+  flex: 1;
+}
+
+[data-npc-title] {
+  font-size: 13px;
+  color: #8a7a60;
+  font-style: italic;
+  flex: 1;
+  text-align: right;
+}
+
+[data-npc-text] {
+  font-size: 16px;
+  line-height: 1.8;
+  color: #e8dcc8;
+  min-height: 72px;
+  text-align: left;
+  width: 100%;
+  padding: 16px 0;
+  opacity: 1;
+  transition: opacity 0.3s ease-out;
+}
+
+[data-npc-choices] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+}
+
+.npc-choice-btn {
+  background: var(--panel);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  color: #e8dcc8;
+  font-family: var(--font-body);
+  font-size: 15px;
+  padding: 12px 16px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+  line-height: 1.4;
+}
+
+.npc-choice-btn:hover {
+  background: rgba(201, 162, 39, 0.08);
+  border-color: var(--gold);
+  color: var(--gold);
+  transform: translateX(4px);
+}
+
+.npc-choice-btn:active {
+  transform: translateX(2px);
+  background: rgba(201, 162, 39, 0.12);
+}
+
+.npc-choice-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.npc-choice-end {
+  background: rgba(184, 104, 48, 0.1);
+  border-color: rgba(184, 104, 48, 0.4);
+  color: #d49656;
+  margin-top: 8px;
+}
+
+.npc-choice-end:hover {
+  background: rgba(184, 104, 48, 0.15);
+  border-color: #d49656;
+  color: #f5c590;
+}
+
+/* Mobile responsiveness for NPC dialogue */
+@media (max-width: 768px) {
+  .npc-dialogue-container {
+    max-width: 90vw;
+    padding: 20px 16px;
+  }
+
+  [data-npc-name] {
+    font-size: 20px;
+  }
+
+  [data-npc-title] {
+    font-size: 12px;
+  }
+
+  [data-npc-text] {
+    font-size: 15px;
+    min-height: 60px;
+  }
+
+  .npc-choice-btn {
+    font-size: 14px;
+    padding: 10px 14px;
+  }
 }

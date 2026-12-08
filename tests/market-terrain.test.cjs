@@ -14,11 +14,13 @@ test('Fireball miss breaches the market wall and replays the same damage remotel
     const fireball = { id: 'fireball', name: 'Fireball', type: 'magic' };
     function battle() {
       const grid = createMarketGrid();
-      const mage = { name: 'Mage', isAlive: () => true, skills: [fireball] };
+      const mage = { name: 'Mage', gridRow: 4, gridCol: 3, hasMoved:false, hasActed:false, isAlive: () => true, skills: [fireball] };
       const target = { name: 'Guard', isAlive: () => true, gridRow: 4, gridCol: 4 };
       const noop = () => {};
       const scene = {
         clearHighlights: noop,
+        setUnitGlow: noop,
+        highlightTiles: noop,
         renderMarketFeatures: noop,
         playAttackAnimation: (_caster, destination, _type, _skill, done) => {
           assert.equal(destination.gridRow, 4);
@@ -183,13 +185,47 @@ test('seeded terrain survives scenario export and keeps roads, river and lots co
       assert.ok(grid.tiles.flat().some(tile => tile.terrain === TERRAIN.RIVERBANK));
       assert.ok(grid.market.floors.length >= 8);
       assert.equal(grid.market.loot.length, 2);
+      assert.equal(grid.market.buildings.length, 1);
+      assert.equal(grid.market.floors.filter(floor => floor.buildingId === grid.market.buildings[0].id).length, 6);
       for (const lot of grid.market.floors) {
+        assert.ok(grid.findPath(start.row, start.col, lot.row, lot.col));
+        if (lot.doorDirection === undefined) continue;
         const [dr, dc] = MARKET_DIRECTIONS[lot.doorDirection];
         assert.ok(roads.has((lot.row + dr) + ',' + (lot.col + dc)));
         assert.equal(grid.findPath(lot.row + dr, lot.col + dc, lot.row, lot.col, 1).length, 1);
-        assert.ok(grid.findPath(start.row, start.col, lot.row, lot.col));
       }
     }
+  `, { assert });
+});
+
+test('the two-room house has a road door, a rear exit, and a load-bearing partition', () => {
+  vm.runInNewContext(source + `
+    const grid = new Grid(9);
+    grid.tiles = Array.from({length:9}, (_, row) => Array.from({length:9}, (_, col) =>
+      new Tile(row,col,TERRAIN.GRASS)));
+    const market = { roads:[{row:5,col:4}], features:[], floors:[], losses:{} };
+    const house = stampTownHouse(market,9,4,4,null,()=>true,{backDoor:true});
+    assert.equal(house.direction,2);
+    assert.equal(house.typeId,'house');
+    assert.equal(BUILDING_TYPES[house.typeId].levels[1].access,'stairs');
+    assert.equal(market.furnishings[0].asset,'oak-sideboard');
+    assert.equal(market.floors.filter(f => f.room === 'Hall').length,4);
+    assert.equal(market.floors.filter(f => f.room === 'Side room').length,2);
+    assert.equal(market.floors.filter(f => f.furnished).length,2);
+    assert.equal(stampTownHouse(market,9,4,4,2,()=>true),null);
+    attachMarketTerrain(grid,market);
+    assert.equal(grid.findPath(5,4,4,4,1).length,1);
+    assert.equal(grid.findPath(4,4,4,5,1).length,1);
+    assert.equal(grid.findPath(2,4,3,4,1).length,1);
+    assert.equal(grid.findPath(3,4,3,5,1),null);
+    assert.equal(grid.shotProfile(2,5,3,5,true).cover,2);
+    const partition = market.features.find(f => f.row === 3 && f.col === 4 && f.direction === 1);
+    assert.equal(applyMarketImpact(grid,{changes:[{id:partition.id,hp:0}]},'party').collapsed.length,0);
+    assert.equal(grid.findPath(3,4,3,5,1).length,1);
+    const collapse = {changes:market.features.map(f=>({id:f.id,hp:0}))};
+    assert.equal(applyMarketImpact(grid,collapse,'party').collapsed[0],house);
+    assert.equal(house.roofCollapsed,true);
+    assert.equal(applyMarketImpact(grid,collapse,'party').collapsed.length,0);
   `, { assert });
 });
 

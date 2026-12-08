@@ -80,6 +80,9 @@ var PerlinNoise = (function () {
 function Tile(row, col, terrain) {
   this.row     = row;
   this.col     = col;
+  this.x       = col;
+  this.y       = row;
+  this.z       = 0;
   this.terrain = terrain;
   this.unit    = null;   // reference to occupying Unit
   this.mesh    = null;   // Babylon.js mesh
@@ -118,7 +121,13 @@ Grid.prototype.specialTraversal = function (row, col, endRow, endCol, range) {
   var tile = this.getTile(endRow, endCol);
   var start = this.getTile(row, col);
   if (!tile || !tile.terrain.passable || tile.unit || range < 2) return null;
-  if (!start || tile.area !== start.area) return null;
+  if (!start?.terrain.passable) return null;
+  if (start.roofBuildingId && tile.roofBuildingId && start.z === tile.z) {
+    var dx = tile.x - start.x, dy = tile.y - start.y;
+    if ((!dx || !dy) && Math.abs(dx) + Math.abs(dy) === 2 &&
+        !this.getTileAtPosition(start.x + dx / 2, start.y + dy / 2, start.z)) return 'jump';
+  }
+  if (tile.area !== start.area) return null;
   var dr = endRow - row, dc = endCol - col;
   if (dr && dc) return null;
   var distance = Math.abs(dr) + Math.abs(dc);
@@ -141,6 +150,23 @@ Grid.prototype.getTile = function (row, col) {
   return this.tiles[row][col];
 };
 
+// Stage coordinates can stack while the legacy board displays each floor separately.
+Grid.prototype.getTileAtPosition = function (x, y, z) {
+  if (![x, y, z].every(Number.isSafeInteger)) return null;
+  var tile = this.positionTiles ? this.positionTiles.get([x, y, z].join(',')) :
+    z === 0 ? this.getTile(y, x) : null;
+  return tile && tile.terrain !== TERRAIN.VOID ? tile : null;
+};
+
+Grid.prototype.targetDistance = function (origin, destination) {
+  if (!origin || !destination) return Infinity;
+  if (origin.roofBuildingId || destination.roofBuildingId) {
+    return Math.abs(origin.x - destination.x) + Math.abs(origin.y - destination.y) +
+      Math.abs(origin.z - destination.z);
+  }
+  return Math.abs(origin.row - destination.row) + Math.abs(origin.col - destination.col);
+};
+
 Grid.prototype.isPassable = function (row, col) {
   var t = this.getTile(row, col);
   return t !== null && t.terrain.passable && t.unit === null;
@@ -161,7 +187,8 @@ Grid.prototype.neighbours = function (row, col) {
     var t = this.getTile(row + dirs[i][0], col + dirs[i][1]);
     if (!t || t.area !== origin.area) continue;
     var features = this.edgeFeatures.get(gridEdgeKey(row, col, t.row, t.col));
-    if (!features || !features.some(blocksGridEdge)) result.push(t);
+    if (!features || !features.some(feature => blocksGridEdge(feature) &&
+        !(feature.egressOnly && row === feature.row && col === feature.col))) result.push(t);
   }
   return result;
 };
@@ -170,8 +197,20 @@ Grid.prototype.neighbours = function (row, col) {
 // both crossings so a shot cannot slip through the vertex of a standing wall.
 Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
   var origin = this.getTile(row, col), destination = this.getTile(endRow, endCol);
-  if (!origin || !destination || origin.area !== destination.area ||
-      destination.terrain === TERRAIN.VOID) return { visible: false, cover: 0 };
+  var blocked = { visible: false, cover: 0 };
+  if (!origin || !destination || [origin, destination].some(function (tile) {
+    return tile.terrain === TERRAIN.VOID;
+  })) return blocked;
+  var fromRoof = !!origin.roofBuildingId, toRoof = !!destination.roofBuildingId;
+  var crossDeck = fromRoof && toRoof && origin.area !== destination.area;
+  var elevated = fromRoof !== toRoof || crossDeck;
+  if (elevated) {
+    var lower = crossDeck ? this.getTileAtPosition(origin.x, origin.y, 0) : fromRoof ? destination : origin;
+    if (!ranged || lower?.z !== 0 ||
+        (!crossDeck && this.getTileAtPosition(lower.x, lower.y, 1)?.roofBuildingId)) return blocked;
+    row = origin.y; col = origin.x;
+    endRow = destination.y; endCol = destination.x;
+  } else if (origin.area !== destination.area) return blocked;
   var cover = 0;
   var visible = true;
   var rowDistance = Math.abs(endRow - row);
@@ -182,11 +221,27 @@ Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
   var cols = 0;
   var self = this;
 
-  function check(r, c, nextR, nextC) {
-    var tile = self.getTile(nextR, nextC);
-    if (!tile || tile.area !== origin.area) { visible = false; return; }
-    var features = self.edgeFeatures.get(gridEdgeKey(r, c, nextR, nextC)) || [];
+  function check(r, c, nextR, nextC, progress) {
+    var from = elevated ? self.getTileAtPosition(c, r, 0) : self.getTile(r, c);
+    var tile = elevated ? self.getTileAtPosition(nextC, nextR, 0) : self.getTile(nextR, nextC);
+    if (!from || !tile || tile.area !== (elevated ? lower.area : origin.area)) { visible = false; return; }
+    // One rooftop level is the 40 mm masonry wall height in the kit.
+    var height = elevated ? 40 * (origin.z + 0.6 + (destination.z - origin.z) * progress) : 24;
+    var features = self.edgeFeatures.get(gridEdgeKey(from.row, from.col, tile.row, tile.col)) || [];
     features.forEach(function (feature) {
+      if (feature.style === 'castle' && feature.hp > 0) {
+        var keep = !!feature.buildingId;
+        if (height >= (keep ? 128 : 120)) return;
+        if (feature.kind === 'door' && !feature.locked && height <= (keep ? 45 : 69)) return;
+        if (feature.kind === 'window' && ranged && height >= 22 && height <= 46) {
+          cover = Math.max(cover, feature.opening ? 4 : 2);
+        } else if (feature.opening === 'noble' && ranged && height >= 75 && height <= 102) {
+          cover = Math.max(cover, 2);
+        }
+        else visible = false;
+        return;
+      }
+      if (elevated && height >= 40) return;
       if (!blocksGridEdge(feature)) return;
       if ((feature.kind === 'window' || feature.kind === 'fence') && ranged) cover = 2;
       else visible = false;
@@ -196,28 +251,29 @@ Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
   while (visible && (row !== endRow || col !== endCol)) {
     var nextRow = rows < rowDistance ? (2 * rows + 1) * colDistance : Infinity;
     var nextCol = cols < colDistance ? (2 * cols + 1) * rowDistance : Infinity;
+    var progress = nextRow <= nextCol ? (rows + 0.5) / rowDistance : (cols + 0.5) / colDistance;
     if (nextRow === nextCol) {
-      check(row, col, row + rowStep, col);
-      check(row, col, row, col + colStep);
-      check(row + rowStep, col, row + rowStep, col + colStep);
-      check(row, col + colStep, row + rowStep, col + colStep);
+      check(row, col, row + rowStep, col, progress);
+      check(row, col, row, col + colStep, progress);
+      check(row + rowStep, col, row + rowStep, col + colStep, progress);
+      check(row, col + colStep, row + rowStep, col + colStep, progress);
     } else if (nextRow < nextCol) {
-      check(row, col, row + rowStep, col);
+      check(row, col, row + rowStep, col, progress);
     } else {
-      check(row, col, row, col + colStep);
+      check(row, col, row, col + colStep, progress);
     }
     if (nextRow <= nextCol) { row += rowStep; rows++; }
     if (nextCol <= nextRow) { col += colStep; cols++; }
   }
   if (ranged && this.market && this.market.features.some(function (feature) {
-    return feature.kind === 'stall' && feature.hp > 0 &&
-      feature.row === endRow && feature.col === endCol;
+    return (feature.kind === 'stall' || feature.kind === 'well') && feature.hp > 0 &&
+      feature.row === destination.row && feature.col === destination.col;
   })) cover = 2;
   return { visible: visible, cover: cover };
 };
 
 // Both move previews and committed paths traverse the same passable edges.
-Grid.prototype._walk = function (startRow, startCol, range, destination) {
+Grid.prototype._walk = function (startRow, startCol, range, destination, canEnter) {
   var start = this.getTile(startRow, startCol);
   if (!start) return [];
   var visited = new Set([start]);
@@ -233,7 +289,7 @@ Grid.prototype._walk = function (startRow, startCol, range, destination) {
     nbrs = nbrs.concat(linked);
     for (var i = 0; i < nbrs.length; i++) {
       var tile = nbrs[i];
-      if (visited.has(tile) || !tile.terrain.passable) continue;
+      if (visited.has(tile) || !tile.terrain.passable || (canEnter && !canEnter(tile))) continue;
       visited.add(tile);
       queue.push({ tile: tile, previous: cur, steps: cur.steps + 1 });
     }
@@ -245,10 +301,10 @@ Grid.prototype.reachableTiles = function (startRow, startCol, range) {
   return this._walk(startRow, startCol, range).slice(1).map(function (step) { return step.tile; });
 };
 
-Grid.prototype.findPath = function (startRow, startCol, endRow, endCol, range) {
+Grid.prototype.findPath = function (startRow, startCol, endRow, endCol, range, canEnter) {
   var destination = this.getTile(endRow, endCol);
   if (!destination) return null;
-  var steps = this._walk(startRow, startCol, range === undefined ? Infinity : range, destination);
+  var steps = this._walk(startRow, startCol, range === undefined ? Infinity : range, destination, canEnter);
   var step = steps.find(function (entry) { return entry.tile === destination; });
   if (!step) return null;
   var path = [];
@@ -262,9 +318,10 @@ Grid.prototype.findPath = function (startRow, startCol, endRow, endCol, range) {
 // Tiles within attackRange (Manhattan distance, no terrain restriction)
 Grid.prototype.tilesInRange = function (row, col, range) {
   var result = [];
+  var origin = this.getTile(row, col);
   for (var r = 0; r < this.size; r++) {
     for (var c = 0; c < this.size; c++) {
-      var dist = Math.abs(r - row) + Math.abs(c - col);
+      var dist = this.targetDistance(origin, this.tiles[r][c]);
       if (dist >= 1 && dist <= range) result.push(this.tiles[r][c]);
     }
   }

@@ -114,7 +114,9 @@ ScenarioEditor.prototype.resetView = function () {
   var aspect = Math.max(0.5, this.engine.getAspectRatio(camera));
   camera.setTarget(BABYLON.Vector3.Zero());
   camera.alpha = -Math.PI / 2;
-  camera.beta = Math.PI / 2.8;
+  camera.beta = this._scenario.market?.buildings?.some(function (building) {
+    return building.style === 'royal-keep';
+  }) ? 0.58 : Math.PI / 2.8;
   camera.upperRadiusLimit = width * 3 * Math.max(1, 1 / aspect);
   camera.radius = width * 1.65 * Math.max(1, 1 / aspect);
   camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;
@@ -123,7 +125,7 @@ ScenarioEditor.prototype.resetView = function () {
 /** Render the scenario grid and units. */
 ScenarioEditor.prototype.render = function() {
   if (!this.scene) return;
-  Object.values(this._marketNodes || {}).forEach(function (node) { node.dispose(false, true); });
+  Object.values(this._marketNodes || {}).forEach(disposeMarketNode);
   this._marketNodes = null;
   
   console.log('📐 [EDITOR] Starting render...');
@@ -139,7 +141,9 @@ ScenarioEditor.prototype.render = function() {
   meshesToRemove.forEach(function(m) {
     try { m.dispose(); } catch (e) {}
   });
-  materials.forEach(function (material) { material.dispose(); });
+  materials.forEach(material => {
+    if (!isKeepGroundMaterial(this.scene, material)) material.dispose();
+  });
   
   // Create grid
   this._renderTerrainGrid();
@@ -156,9 +160,11 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
   
   var self = this;
   var terrain = this._scenario.terrain;
+  var royalKeep = this._scenario.market?.buildings?.some(house => house.style === 'royal-keep');
   var waterFlow = stageWaterRoute(this._scenario.market?.riverPath);
   this._stageWaterFlow = waterFlow;
   var tileSize = 1;
+  var meadow = [];
   var centerOffset = GRID_SIZE / 2;
   
   console.log('🎨 [EDITOR] Rendering terrain grid:', terrain.length, 'x', terrain[0].length);
@@ -179,12 +185,14 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       tile.position = new BABYLON.Vector3(worldPos.x, stageFluid(terrainType) && terrainType !== 'ice' ? -0.065 : 0, worldPos.z);
       
       // Create material with terrain color
-      var color = self._getTerrainColor(terrainType);
-      var mat = new BABYLON.StandardMaterial('tileMat_' + r + '_' + c, self.scene);
-      mat.diffuseColor.set(0, 0, 0);
-      mat.emissiveColor = color;
-      mat.disableLighting = true;
-      tile.material = mat;
+      if (!royalKeep || !applyKeepGround(tile, terrainType, r, c, tileSize)) {
+        var color = self._getTerrainColor(terrainType);
+        var mat = new BABYLON.StandardMaterial('tileMat_' + r + '_' + c, self.scene);
+        mat.diffuseColor.set(0, 0, 0);
+        mat.emissiveColor = color;
+        mat.disableLighting = true;
+        tile.material = mat;
+      }
       
       // Enable picking
       tile.isPickable = true;
@@ -195,6 +203,7 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
         type: 'terrain'
       };
       if (terrainType === 'forest') buildStageTrees(this.scene, worldPos, tileSize);
+      if (royalKeep && terrainType === 'grass') meadow.push(tile.position);
       addStageRelief(this.scene, tile, tileSize, terrainType, r, c,
         function (rr, cc) { return terrain[rr] && terrain[rr][cc] === 'mountain'; },
         waterFlow.get(r + ',' + c) || inferredWaterFlow(r, c, function (rr, cc) { return terrain[rr]?.[cc]; }));
@@ -204,7 +213,9 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       }
     }
   }
+  buildKeepGrass(this.scene, meadow, tileSize);
   this._renderKitPreview();
+  this.updateRoofPreview();
   
   // Draw grid lines
   this._renderGridLines();
@@ -230,6 +241,14 @@ ScenarioEditor.prototype._renderKitPreview = function () {
   GameScene.prototype.renderKitSurfaces.call(this, {
     market: kit, getTile: function (row,col) { return { area: areas.get(row + ',' + col) }; }
   });
+};
+
+ScenarioEditor.prototype.updateRoofPreview = function () {
+  var roofs = Object.entries(this._marketNodes || {}).filter(function ([key]) { return key.startsWith('roof-'); });
+  var button = document.getElementById('editor-toggle-roofs');
+  button.hidden = !roofs.length;
+  button.textContent = this.hideRoofs ? 'Show roofs' : 'Hide roofs';
+  roofs.forEach(([, roof]) => roof.setEnabled(!this.hideRoofs));
 };
 
 /** Get terrain color. */
@@ -354,6 +373,12 @@ ScenarioEditor.prototype._setupGridInteraction = function() {
 
 /** Handle terrain tile click. */
 ScenarioEditor.prototype._onTerrainTileClick = function(row, col) {
+  if (this._pickBellmarchLocation) {
+    var choose = this._pickBellmarchLocation;
+    this._pickBellmarchLocation = null;
+    choose([row,col]);
+    return;
+  }
   console.log('📍 [EDITOR] Terrain clicked:', row, col);
   this._selectedTile = { row: row, col: col };
   this._selectedUnit = null;
@@ -411,17 +436,31 @@ ScenarioEditor.prototype.placeBrickBuilding = function (row, col) {
     var type = grid[r] && grid[r][c];
     return !!(type && TERRAIN[type.toUpperCase()] && TERRAIN[type.toUpperCase()].passable);
   }
-  if (!['grass', 'dirt_path', 'sand'].includes(terrain) ||
-      !stampTownBuilding(market, this._scenario.width, row, col, direction, walkable, {
-        backDoor: document.getElementById('editor-back-door').checked,
-        fence: document.getElementById('editor-yard-fence').checked
-      })) {
-    status.textContent = 'Choose a clear grass or dirt lot with walkable ground at the door.';
+  var footprint = document.getElementById('editor-brick-footprint').value;
+  var houseMode = footprint !== 'cottage';
+  var units = this._scenario.units;
+  var props = this._propManager;
+  var options = {
+    royalKeep: footprint === 'keep',
+    backDoor: document.getElementById('editor-back-door').checked,
+    fence: document.getElementById('editor-yard-fence').checked,
+    isBuildable: function (r, c) {
+      return ['grass', 'dirt_path', 'sand'].includes(grid[r]?.[c]) &&
+        !units.some(function (unit) { return unit.row === r && unit.col === c; }) && !props.getPropAt(r,c);
+    }
+  };
+  var placed = houseMode ? stampTownHouse(market, this._scenario.width, row, col, direction, walkable, options) :
+    options.isBuildable(row, col) && stampTownBuilding(market, this._scenario.width, row, col, direction, walkable, options);
+  if (!placed) {
+    status.textContent = options.royalKeep ? 'The keep needs a clear 5 × 3 footprint and a walkable door approach.' :
+      houseMode ? 'The house needs six clear tiles and a walkable door approach.' :
+      'Choose a clear grass, sand, or dirt lot with walkable ground at the door.';
     return;
   }
   this._scenario.market = market;
-  direction = market.floors.at(-1).doorDirection;
-  status.textContent = 'Brick building placed at ' + row + ', ' + col +
+  direction = houseMode ? placed.direction : market.floors.at(-1).doorDirection;
+  status.textContent = (options.royalKeep ? 'Royal keep' : houseMode ? 'Two-room house' : 'Brick cottage') +
+    ' placed at ' + row + ', ' + col +
     ' with a ' + ['north', 'east', 'south', 'west'][direction] + '-facing door.' +
     (document.getElementById('editor-yard-fence').checked && !market.features.some(function (item) {
       return item.id === 'fence-' + row + '-' + col;
@@ -504,9 +543,13 @@ ScenarioEditor.prototype._updateUnitConfigPanel = function() {
       '<option value="2" ' + (unit.team === 2 ? 'selected' : '') + '>Team 2 (Enemy)</option>' +
       '<option value="3" ' + (unit.team === 3 ? 'selected' : '') + '>AI ally · Team 3</option>' +
     '</select></label>' +
+    '<label>Opening speech <textarea id="editor-unit-speech" maxlength="160" rows="2"></textarea></label>' +
     '<button id="editor-delete-unit">🗑️ Delete Unit</button>';
   
   this._unitConfigEl.innerHTML = html;
+  var openingSpeech = document.getElementById('editor-unit-speech');
+  openingSpeech.value = unit.openingSpeech || '';
+  openingSpeech.addEventListener('input', function () { unit.openingSpeech = openingSpeech.value; });
   
   // Attach event handlers
   var self = this;
@@ -616,11 +659,12 @@ ScenarioEditor.prototype.loadScenario = function(name) {
     return null;
   }
   
-  this.setScenario(JSON.parse(json));
+  this.setScenario(JSON.parse(json), !!this._campaignManager.getCampaign());
   return this._scenario;
 };
 
-ScenarioEditor.prototype.setScenario = function (scenario) {
+ScenarioEditor.prototype.setScenario = function (scenario, preserveCampaign) {
+  this._pickBellmarchLocation = null;
   scenario.units = scenario.units.map(function ({ gridRow, gridCol, ...unit }) {
     return Object.assign(unit, { row: unit.row ?? gridRow, col: unit.col ?? gridCol });
   });
@@ -630,9 +674,9 @@ ScenarioEditor.prototype.setScenario = function (scenario) {
   this._objectiveManager.fromJSON(this._scenario.objectives || []);
   this._propManager.fromJSON(this._scenario.props || []);
   this._aiManager.fromJSON(this._scenario.aiConfigs || {});
-  if (this._scenario.campaign) {
+  if (!preserveCampaign && this._scenario.campaign) {
     this._campaignManager.loadCampaign(CampaignSequence.fromJSON(this._scenario.campaign));
-  } else {
+  } else if (!preserveCampaign) {
     this._campaignManager.currentCampaign = null;
   }
   

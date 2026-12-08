@@ -9,6 +9,13 @@
   --workspace-font: 'Nunito', system-ui, sans-serif;
   --font-body: var(--workspace-font);
   --font-title: 'Bangers', Georgia, serif;
+  --bell-gold: var(--workspace-accent);
+  --bell-bronze: var(--workspace-line);
+  --bell-silver: var(--workspace-muted);
+  --border-gold: color-mix(in srgb, var(--workspace-accent) 70%, transparent);
+  --glow-gold: color-mix(in srgb, var(--workspace-accent) 55%, transparent);
+  --cyan: #74a8a0;
+  --purple: #5e4b8b;
   --gold: var(--workspace-accent);
   --panel: var(--workspace-panel);
   --border: var(--workspace-line);
@@ -172,6 +179,20 @@
 .editor-panel:not(:empty) { margin-top: 12px; padding: 10px; background: var(--workspace-bg); border-radius: 6px; font-size: 0.83rem; }
 .editor-panel:empty { display: none; }
 .editor-panel :is(button, select) { font: 700 .85rem var(--workspace-font) !important; }
+.editor-panel :is(input, textarea) {
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 8px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 5px;
+  background: var(--workspace-bg);
+  color: var(--workspace-text);
+  font: inherit;
+}
+.editor-panel textarea { resize: vertical; }
+.campaign-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.campaign-actions button { flex: 1 1 auto; }
+#campaign-draft, #campaign-start-label, #campaign-preview-output { color: var(--workspace-muted); }
 .terrain-btn::before {
   display: inline-block;
   content: '';
@@ -216,6 +237,16 @@
 /* Battle and playtest use the same controls. */
 #top-bar { flex-wrap: wrap; justify-content: flex-start; gap: 6px 8px; font: 700 .9rem var(--workspace-font); }
 #top-bar button, #top-bar select { min-height: 34px; padding: 6px 9px; }
+#top-bar :is(button, select) {
+  border-color: var(--workspace-line);
+  background: var(--workspace-raised);
+  color: var(--workspace-text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .24);
+}
+#top-bar :is(button, select):hover {
+  border-color: var(--workspace-accent);
+  background: color-mix(in srgb, var(--workspace-raised) 86%, var(--workspace-accent));
+}
 .battle-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .battle-controls:last-child { margin-left: auto; }
 #top-bar #phase-display { color: var(--workspace-accent); font: 800 .95rem var(--workspace-font); }
@@ -279,8 +310,10 @@
   inset: auto 0 0;
   display: flex;
   justify-content: center;
+  min-height: 68px;
   padding: 6px 10px 10px;
   pointer-events: none;
+  background: linear-gradient(to top, rgba(17, 26, 29, .92), rgba(17, 26, 29, 0));
 }
 #party-panel {
   position: static;
@@ -289,6 +322,9 @@
   gap: 6px;
   overflow: auto;
   max-width: 100%;
+  max-height: 62px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-color: var(--workspace-accent) var(--workspace-panel);
   pointer-events: auto;
   scrollbar-width: thin;
   font-family: var(--workspace-font);
@@ -300,11 +336,61 @@
   opacity: 1;
 }
 #party-panel .party-card-dead { opacity: .55; }
+#party-panel .party-card-current {
+  border-color: var(--workspace-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--workspace-accent) 55%, transparent), 0 4px 10px rgba(0, 0, 0, .35);
+}
+#party-panel .party-card-status {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 1px 3px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 3px;
+  color: #ffe0b7;
+  font: 800 .62rem var(--workspace-font);
+  text-align: center;
+}
 #party-panel .party-card-name { font: 800 .8rem var(--workspace-font); }
 #party-panel .party-card-hp { font: 700 .72rem var(--workspace-font); color: var(--workspace-muted); }
 #party-panel .hp-bar-wrap { height: 5px; }
 #party-panel .party-portrait { width: 19px; height: 19px; object-fit: cover; }
 #battle-ui #unit-panel, #battle-ui #action-menu, #battle-ui #skill-menu { bottom: 80px; }
+#battle-ui #unit-panel {
+  border-color: var(--workspace-accent);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .48), 0 0 10px var(--glow-gold);
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+}
+
+.character-speech {
+  position: absolute;
+  z-index: 6;
+  transform: translate(-50%, calc(-100% - 11px));
+  width: max-content;
+  max-width: min(240px, 72vw);
+  padding: 8px 11px;
+  border: 1px solid #92764d;
+  border-radius: 9px;
+  background: #f2e7cd;
+  color: #28221a;
+  font: 500 .84rem/1.34 var(--workspace-font);
+  box-shadow: 0 4px 13px #0a0e1290;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.character-speech::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  border: solid #92764d;
+  border-width: 0 1px 1px 0;
+  background: #f2e7cd;
+}
+.character-speech strong { display: block; color: #674421; }
 #battle-ui #message-log {
   position: static;
   transform: none;
@@ -353,9 +439,49 @@
   #editor-status { font-size: .76rem; gap: 8px; padding: 6px 8px; }
   .editor-stats { flex-direction: column; gap: 0; }
   #top-bar { padding: 6px; }
+  #top-bar :is(button, select) {
+    min-height: 32px;
+    padding: 5px 7px;
+    font-size: .78rem;
+  }
   .battle-controls:last-child { margin-left: 0; }
   .battle-timeline { padding-inline: 6px; }
+  #battle-ui > .party-dock { min-height: 58px; padding-inline: 4px; }
+  #party-panel { max-height: 52px; }
+  #party-panel .party-card { flex-basis: 108px; min-width: 96px; }
+  #battle-ui #unit-panel { bottom: 66px; }
+  #battle-ui #action-menu, #battle-ui #skill-menu { bottom: 66px; }
   #battle-ui #unit-panel { min-width: 0; max-width: min(49vw, 230px); padding: 7px; gap: 6px; }
   #battle-ui #unit-icon-box { width: 29px; height: 29px; font-size: 17px; }
   #battle-ui #action-menu, #battle-ui #skill-menu { max-width: 48vw; }
 }
+.bellmarch-header, .bellmarch-panel {
+  position: absolute;
+  z-index: 2;
+  background: #182729f5;
+  color: #ede3ce;
+  border: 1px solid #405453;
+  padding: .7rem;
+  border-radius: .5rem;
+}
+.bellmarch-header {
+  inset: .75rem .75rem auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+}
+#bellmarch-time { margin-left: .6rem; color: #efba76; }
+.bellmarch-panel { inset: auto auto .75rem .75rem; max-width: calc(100% - 1.5rem); }
+.bellmarch-controls, #bellmarch-party { display: flex; flex-wrap: wrap; gap: .35rem; margin: .25rem 0; }
+.bellmarch-controls button[aria-pressed="true"] { border-color: #e7a459; color: #ffc788; }
+#bellmarch-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#bellmarch-dialog, .bellmarch-graph { background: #182729; color: #ede3ce; border: 1px solid #60706d; }
+#bellmarch-dialog { max-width: min(32rem, 92vw); padding: 1rem; }
+.bellmarch-graph { width: min(76rem, 94vw); max-height: 90vh; }
+.bellmarch-graph-workspace { overflow: auto; height: 16rem; background: #101c23; }
+.bellmarch-graph-board { position: relative; min-width: 1220px; height: 100%; }
+.bellmarch-graph-board canvas { position: absolute; inset: 0; pointer-events: none; }
+.bellmarch-graph-node { position: absolute; width: 10.5rem; touch-action: none; }
+.bellmarch-graph-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; padding: .5rem 0; }
+.bellmarch-graph-fields label { display: grid; gap: .2rem; }

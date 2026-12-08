@@ -49,6 +49,7 @@
         <a class="workspace-control workspace-primary" href="#editor">Stage Editor <span aria-hidden="true">↗</span></a>
         <button class="workspace-control" id="btn-quick-match" type="button">Quick Battle</button>
         <button class="workspace-control" id="btn-story-mode" type="button">Story Mode</button>
+        <button class="workspace-control" id="btn-bellmarch" type="button">Explore Bellmarch</button>
         <button class="workspace-control" id="btn-new-game" type="button">Custom Campaign</button>
         <button class="workspace-control" id="btn-multiplayer" type="button">Multiplayer</button>
         <button class="workspace-control hidden" id="btn-continue-game" type="button">Resume Journey</button>
@@ -56,6 +57,39 @@
       <button class="workspace-control title-graphics" id="btn-gfx-toggle" type="button">Graphics · High</button>
     </div>
   </main>
+
+  <section id="screen-bellmarch" class="screen hidden" aria-label="Bellmarch exploration">
+    <canvas id="bellmarch-canvas" aria-label="Bellmarch district map"></canvas>
+    <header class="bellmarch-header">
+      <div><strong>Bellmarch</strong> <span id="bellmarch-time"></span></div>
+      <div><button id="bellmarch-save">Save journey</button> <button id="bellmarch-exit">Leave town</button></div>
+    </header>
+    <aside class="bellmarch-panel">
+      <div id="bellmarch-journal"></div>
+      <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
+      <div class="bellmarch-controls">
+        <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
+      </div>
+      <div class="bellmarch-controls">
+        <select id="bellmarch-wait-until" aria-label="Wait until">
+          <option value="30">30 minutes</option><option value="480">08:00</option><option value="540">09:00</option>
+          <option value="1080">18:00</option><option value="1200">20:00</option>
+        </select><button id="bellmarch-wait">Wait</button>
+      </div>
+      <div class="bellmarch-controls">
+        <button id="bellmarch-interact">Interact</button>
+        <button id="bellmarch-shop" hidden>Trade with Luna</button>
+        <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
+        <button id="bellmarch-story" hidden>Continue story</button>
+        <button id="bellmarch-roofs">Hide roofs</button>
+      </div>
+      <div id="bellmarch-message" role="status"></div>
+    </aside>
+    <dialog id="bellmarch-dialog">
+      <p id="bellmarch-dialog-text"></p>
+      <div id="bellmarch-dialog-choices" class="bellmarch-controls"></div>
+    </dialog>
+  </section>
 
   <!-- ══════════════ PARTY SELECTION ══════════════ -->
   <div id="screen-party-select" class="screen hidden">
@@ -159,6 +193,7 @@
             <button id="btn-playtest-act" type="button" hidden>Act without moving</button>
             <select id="playtest-move" aria-label="Move current unit" hidden></select>
             <select id="playtest-target" aria-label="Playtest target" hidden></select>
+            <select id="playtest-campaign-route" aria-label="Next campaign stage" hidden></select>
             <button class="workspace-control workspace-primary" id="btn-end-playtest" type="button" hidden>Return to Stage Editor</button>
           </div>
         </div>
@@ -192,6 +227,7 @@
 
       <!-- Action menu -->
       <div id="action-menu" class="hidden">
+        <button class="action-btn" id="btn-move" type="button">👣 Move</button>
         <button class="action-btn" id="btn-attack">⚔ Attack</button>
         <button class="action-btn skill-btn" id="btn-skill">✨ Skill</button>
         <button class="action-btn" id="btn-hide-brush" type="button" hidden>Hide in brush</button>
@@ -239,6 +275,7 @@
       <div class="result-buttons">
         <button class="btn-primary" id="btn-next-stage">Next Stage ▶</button>
         <button class="btn-accent" id="btn-manage-party">🔄 Manage Party</button>
+        <button class="btn-secondary hidden" id="btn-supply-shop">Visit Luna’s shop</button>
         <button class="btn-secondary" id="btn-title-victory">Main Menu</button>
       </div>
       <!-- AdSense — victory screen banner -->
@@ -289,6 +326,18 @@
       </div>
     </div>
     <div class="cutscene-letterbox cutscene-bottom"></div>
+  </div>
+
+  <!-- ══════════════ NPC DIALOGUE SCREEN ══════════════ -->
+  <div id="screen-npc-dialogue" class="screen hidden">
+    <div class="npc-dialogue-container">
+      <div class="npc-header">
+        <div data-npc-name></div>
+        <div data-npc-title></div>
+      </div>
+      <div data-npc-text></div>
+      <div data-npc-choices></div>
+    </div>
   </div>
 
   <!-- ══════════════ BATTLE EVENT DIALOG ══════════════ -->
@@ -383,8 +432,11 @@
             <select id="editor-saved-scenarios"></select>
             <button class="quickload-btn" type="button">Load saved stage</button>
             <button class="download-btn" type="button">Download JSON</button>
+            <label for="bellmarch-import">Import Bellmarch JSON</label>
+            <input id="bellmarch-import" type="file" accept=".json,application/json">
           </div>
         </details>
+        <button id="editor-bellmarch-graph" class="workspace-control" type="button" hidden>NPCs and quest graph</button>
         <button class="workspace-control workspace-primary play-btn" type="button">Test Scenario</button>
       </div>
     </header>
@@ -410,6 +462,10 @@
           <button id="editor-generate-badlands" type="button">Generate Badlands</button>
           <button id="editor-market-template" type="button">Load Market Road</button>
           <button id="editor-hillside-template" type="button">Load Hillside House</button>
+          <button id="editor-rooftop-template" type="button">Load Rooftop Drill</button>
+          <button id="editor-roof-gap-template" type="button">Load Roof Gap Drill</button>
+          <button id="editor-royal-keep-template" type="button">Load Royal Keep</button>
+          <button id="editor-bellmarch-template" type="button">Load Bellmarch</button>
         </div>
       </details>
 
@@ -448,6 +504,12 @@
           </div>
         </div>
         <div class="editor-tool-options" id="brick-placement" hidden>
+          <label>Building footprint <select id="editor-brick-footprint">
+            <option value="house">House · 3 × 2</option>
+            <option value="keep">Royal keep · 5 × 3</option>
+            <option value="cottage">Cottage · 1 × 1</option>
+          </select></label>
+          <small>One square represents 2.8 m at 1:56 scale.</small>
           <label>Door faces <select id="editor-door-facing">
             <option value="auto">Nearest road</option>
             <option value="0">North</option><option value="1">East</option><option value="2">South</option><option value="3">West</option>
@@ -500,6 +562,7 @@
     <div id="editor-viewport">
       <canvas id="editorCanvas" aria-label="Stage map"></canvas>
       <div class="editor-view-tools">
+        <button class="workspace-control" id="editor-toggle-roofs" type="button" hidden>Hide roofs</button>
         <button class="workspace-control" id="editor-reset-view" type="button">Reset view</button>
         <span>Drag to orbit · Scroll to zoom</span>
       </div>
@@ -539,6 +602,11 @@
   <script src="js/combat.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/story.js"></script>
+  <script src="js/world-npc.js"></script>
+  <script src="js/npc-dialogue-ui.js"></script>
+  <script src="js/bellmarch.js"></script>
+  <script src="js/bellmarchUI.js"></script>
+  <script src="js/bellmarchEditor.js"></script>
   <script src="js/game.js"></script>
   
   <!-- Editor system (Phase 1: Scenario Editor) -->

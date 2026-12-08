@@ -18,6 +18,22 @@ var COMBAT_STATE = {
   DONE:          'DONE'
 };
 
+function spawnBattleCivilians(grid) {
+  return (grid.market?.civilians || []).flatMap(placement => {
+    var tile = grid.getTile(placement.row, placement.col);
+    var refuge = Array.isArray(placement.refuge) && grid.getTile(...placement.refuge);
+    if (!tile?.terrain.passable || tile.unit || !refuge?.terrain.passable) return [];
+    var unit = new Character({ name: placement.name, raceId: 'human', classId: 'warrior',
+      emoji: '🕊️', overrideMeshColor: { r: .42, g: .54, b: .37 } });
+    unit.hp = unit.maxHp = 12;
+    unit.gridRow = tile.row;
+    unit.gridCol = tile.col;
+    unit.civilian = { id: placement.id, refuge: refuge, escort: !!placement.escort, sheltered: false };
+    tile.unit = unit;
+    return [unit];
+  });
+}
+
 /**
  * Combat manages turn order, state machine, and resolves actions.
  *
@@ -58,6 +74,40 @@ function Combat(grid, units, scene, ui, onVictory, onDefeat, weather) {
   this.onActionTaken = null;
 }
 
+var WEAPON_SCHOOL = {
+  PHYSICAL: 'physical',
+  ARCANE: 'arcane',
+  HOLY: 'holy'
+};
+
+Combat.prototype.weaponSchool = function (attacker, skill) {
+  if (!skill || skill.type !== 'magic') {
+    return WEAPON_SCHOOL.PHYSICAL;
+  }
+  var holyIds = ['holylight', 'strike', 'holyblade', 'smite', 'holywrath', 'holyguard', 'holyjudgment', 'purge', 'sacredshield', 'divinestrike'];
+  if (holyIds.indexOf(skill.id) >= 0) return WEAPON_SCHOOL.HOLY;
+  return WEAPON_SCHOOL.ARCANE;
+};
+
+Combat.prototype._weaponTriangleMultiplier = function (attacker, target, skill) {
+  if (!target) return 1;
+  var attackerSchool = this.weaponSchool(attacker, skill);
+  var targetSchool = target.classId && CLASSES[target.classId]
+    ? this.weaponSchool(target, target.skills && target.skills.find(function (item) { return item.type === 'magic'; }))
+    : WEAPON_SCHOOL.PHYSICAL;
+  if (attackerSchool === WEAPON_SCHOOL.PHYSICAL && targetSchool === WEAPON_SCHOOL.ARCANE) return 1.25;
+  if (attackerSchool === WEAPON_SCHOOL.ARCANE && targetSchool === WEAPON_SCHOOL.HOLY) return 1.25;
+  if (attackerSchool === WEAPON_SCHOOL.HOLY && targetSchool === WEAPON_SCHOOL.PHYSICAL) return 1.25;
+  if (attackerSchool === WEAPON_SCHOOL.ARCANE && targetSchool === WEAPON_SCHOOL.PHYSICAL) return 0.8;
+  if (attackerSchool === WEAPON_SCHOOL.HOLY && targetSchool === WEAPON_SCHOOL.ARCANE) return 0.8;
+  if (attackerSchool === WEAPON_SCHOOL.PHYSICAL && targetSchool === WEAPON_SCHOOL.HOLY) return 0.8;
+  return 1;
+};
+
+Combat.prototype.isEncounterSkill = function (skill) {
+  return !!skill && (!!skill.encounter || skill.power >= 1.8);
+};
+
 // ─── Weather helper ───────────────────────────────────────────────────────────
 
 // Returns effective move range for a unit after applying the weather spdMod.
@@ -69,7 +119,7 @@ Combat.prototype._effectiveMoveRange = function (unit) {
 // ─── Turn order ──────────────────────────────────────────────────────────────
 
 Combat.prototype.buildTurnOrder = function () {
-  var alive = this.units.filter(function (u) { return u.isAlive(); });
+  var alive = this.units.filter(function (u) { return !u.civilian && u.isAlive(); });
   alive.sort(function (a, b) { return b.spd - a.spd; });
   this.turnOrder = alive;
   this.currentIdx = 0;
@@ -104,6 +154,7 @@ Combat.prototype._changeInitiative = function (target, skill) {
 
 Combat.prototype.start = function () {
   this.buildTurnOrder();
+  this.evacuateCivilians();
   this.state = COMBAT_STATE.PLAYER_SELECT;
   this.advanceToCurrentUnit();
 };
@@ -233,11 +284,70 @@ Combat.prototype.endRound = function () {
   // Apply weather effects on terrain at the start of a new round.
   this._applyWeatherTerrainChanges();
   this._advanceTerrainHazards();
+  this.evacuateCivilians();
   // Notify listeners (e.g. story battle events) that a new round has started
   if (this.onNewRound) { this.onNewRound(this.turnNumber); }
   // Rebuild turn order (units may have died)
   this.buildTurnOrder();
   this.advanceToCurrentUnit();
+};
+
+Combat.prototype.reportCivilians = function () {
+  var civilians = this.units.filter(unit => unit.civilian);
+  if (!civilians.length) return;
+  var safe = civilians.filter(unit => unit.civilian.sheltered).length;
+  var casualties = civilians.filter(unit => !unit.isAlive()).length;
+  var escort = civilians.find(unit => unit.civilian.escort && unit.isAlive() && !unit.civilian.sheltered);
+  this.grid.market.civilianStatus = safe + ' safe · ' + casualties + ' casualties' +
+    (escort ? ' · Stay beside ' + escort.name + ' to escort' : '');
+  this.ui.showCollateral(this.grid.market, false);
+};
+
+Combat.prototype.evacuateCivilians = function () {
+  var grid = this.grid;
+  for (var unit of this.units) {
+    if (!unit.civilian || !unit.isAlive() || unit.civilian.sheltered) continue;
+    var origin = grid.getTile(unit.gridRow, unit.gridCol);
+    if (unit.civilian.escort && !grid.neighbours(origin.row, origin.col)
+      .some(tile => tile.unit?.isAlive() && (tile.unit.isPlayer || tile.unit.isAlly))) continue;
+    var refuge = unit.civilian.refuge;
+    var path = grid.findPath(origin.row, origin.col, refuge.row, refuge.col, Infinity,
+      tile => !tile.unit && !tile.fire && tile.terrain !== TERRAIN.ICE);
+    if (!path) continue;
+    var route = path.slice(0, unit.civilian.escort ? 2 : 3);
+    var destination = route.at(-1) || origin;
+    if (destination !== origin) {
+      origin.unit = null;
+      destination.unit = unit;
+      unit.gridRow = destination.row;
+      unit.gridCol = destination.col;
+    }
+    if (destination === refuge && !destination.fire) {
+      destination.unit = null;
+      unit.civilian.sheltered = true;
+    }
+    var onArrival = unit.civilian.sheltered ? () => this.scene.removeUnit(unit) : null;
+    if (route.length) this.scene.moveUnit(unit, onArrival, route);
+    else if (onArrival) onArrival();
+  }
+  this.reportCivilians();
+};
+
+Combat.prototype.harmCivilian = function (unit, damage, side) {
+  if (!unit?.civilian || !unit.isAlive() || unit.civilian.sheltered) return;
+  unit.takeDamage(damage);
+  this.ui.showFloatingNumber(unit, '-' + damage, '#ff4444');
+  if (!unit.isAlive()) {
+    this.grid.getTile(unit.gridRow, unit.gridCol).unit = null;
+    this.scene.removeUnit(unit);
+    this.recordCivilianCasualty(side);
+  }
+};
+
+Combat.prototype.recordCivilianCasualty = function (side) {
+  var losses = this.grid.market.losses;
+  losses[side] = (losses[side] || 0) + 5;
+  this.reportCivilians();
 };
 
 Combat.prototype._advanceTerrainHazards = function () {
@@ -264,7 +374,9 @@ Combat.prototype._advanceTerrainHazards = function () {
       }
     }
     if (!tile.fire) return;
+    this.harmCivilian(tile.unit, 3, tile.fire.side);
     if (grid.market) this._damageTerrain(describeImpact(grid, tile), tile.fire.side);
+    if (!tile.fire) return;
     var [dr, dc] = MARKET_DIRECTIONS[wind];
     var next = grid.getTile(tile.row + dr, tile.col + dc);
     if (this.weather.id !== 'rain' && tile.fire.rounds === 3 &&
@@ -336,7 +448,6 @@ Combat.prototype._applyWeatherTerrainChanges = function () {
 
 Combat.prototype.checkEndConditions = function () {
   var enemies  = this.units.filter(function (u) { return u.isEnemy && u.isAlive(); });
-  var players  = this.units.filter(function (u) { return !u.isEnemy && u.isAlive(); });
   var heroAlive = this.units.some(function (u) { return u.isPlayer && u.isAlive(); });
 
   if (enemies.length === 0) {
@@ -366,7 +477,6 @@ Combat.prototype.checkEndConditions = function () {
  * Called by the scene's click handler.
  */
 Combat.prototype.handleTileClick = function (row, col) {
-  if (this.currentUnit()?.hasActed) return;
   if (this.state === COMBAT_STATE.EXECUTING || this.state === COMBAT_STATE.DONE) return;
   if (this.state === COMBAT_STATE.ENEMY_TURN)  return;
   if (this.state === COMBAT_STATE.ALLY_TURN)   return;
@@ -389,10 +499,13 @@ Combat.prototype.handleTileClick = function (row, col) {
     // Click on highlighted tile → move there; click self → cancel
     var cur = this.currentUnit();
     if (clickedUnit === cur) {
-      // Clicked self → go straight to action menu (skip move)
-      this.state = COMBAT_STATE.PLAYER_ACTION;
       this.scene.clearHighlights();
-      this.ui.showActionMenu(cur);
+      if (cur.hasActed) {
+        this.nextUnit();
+      } else {
+        this.state = COMBAT_STATE.PLAYER_ACTION;
+        this.ui.showActionMenu(cur);
+      }
       return;
     }
     var inRange = this.movableTiles.some(function (t) { return t.row === row && t.col === col; });
@@ -455,17 +568,34 @@ Combat.prototype.selectUnit = function (unit) {
   }
 };
 
+Combat.prototype.beginMove = function (unit) {
+  unit = unit || this.currentUnit();
+  if (!unit || unit.hasMoved || unit !== this.currentUnit()) return;
+  this.selectedUnit = unit;
+  if (this.scene.setUnitGlow) this.scene.setUnitGlow(unit, true);
+  this.state = COMBAT_STATE.PLAYER_MOVE;
+  this.movableTiles = this.moveOptions(unit).filter(function (tile) {
+    return !this.unitAt(tile.row, tile.col);
+  }, this);
+  this.scene.clearHighlights();
+  this.scene.highlightTiles(this.movableTiles, 'move');
+  this.scene.highlightTiles([this.grid.getTile(unit.gridRow, unit.gridCol)].concat(this.movableTiles), 'move');
+  this.ui.showMessage(unit.hasActed ?
+    'Choose where to reposition ' + unit.name + '. The turn ends after moving.' :
+    'Choose where to move ' + unit.name + '.');
+};
+
 Combat.prototype.moveOptions = function (unit) {
-  var self = this;
+  var grid = this.grid;
   var range = this._effectiveMoveRange(unit);
-  var tiles = new Set(this.grid.reachableTiles(unit.gridRow, unit.gridCol, range));
-  MARKET_DIRECTIONS.forEach(function (step) {
+  var start = grid.getTile(unit.gridRow, unit.gridCol);
+  var tiles = new Set(grid.reachableTiles(unit.gridRow, unit.gridCol, range));
+  MARKET_DIRECTIONS.forEach(function ([dr, dc]) {
     [1, 2].forEach(function (distance) {
-      var row = unit.gridRow + step[0] * distance;
-      var col = unit.gridCol + step[1] * distance;
-      if (self.grid.specialTraversal(unit.gridRow, unit.gridCol, row, col, range)) {
-        tiles.add(self.grid.getTile(row, col));
-      }
+      var tile = start.roofBuildingId
+        ? grid.getTileAtPosition(start.x + dc * distance, start.y + dr * distance, start.z)
+        : grid.getTile(start.row + dr * distance, start.col + dc * distance);
+      if (tile && grid.specialTraversal(start.row, start.col, tile.row, tile.col, range)) tiles.add(tile);
     });
   });
   return Array.from(tiles);
@@ -519,11 +649,16 @@ Combat.prototype.doMove = function (unit, row, col) {
   this.state = COMBAT_STATE.EXECUTING;
 
   this.scene.moveUnit(unit, function () {
+    if (unit.hasActed) {
+      self.nextUnit();
+      return;
+    }
     self.state = COMBAT_STATE.PLAYER_ACTION;
     self.ui.setCanSkip?.(true);
     self.ui.showActionMenu(unit);
     self.ui.showMessage(unit.name + (ice.broken ? ' broke through the ice and is soaked.' :
       plan.special === 'vault' ? ' vaulted the fence.' :
+      plan.special === 'jump' ? ' jumped the roof gap.' :
       plan.special === 'ford' ? ' forded the river (d20: ' + roll + ').' : ' moved.') +
       ' Choose an action.');
   }, ice.route, plan.special);
@@ -546,6 +681,11 @@ Combat.prototype.hideInBrush = function () {
 Combat.prototype.beginTargeting = function (skill) {
   var unit = this.currentUnit();
   if (!unit) return;
+  if (skill && this.isEncounterSkill(skill) && unit.encounterUsed) {
+    this.ui.showMessage(unit.name + ' has already used an encounter ability this battle.');
+    this.ui.showActionMenu(unit);
+    return;
+  }
   this.aimingPotion = false;
   this.pendingSkill = skill || null;
 
@@ -607,7 +747,7 @@ Combat.prototype.freezeWater = function (unit, row, col, remote) {
       this.state !== (remote ? COMBAT_STATE.REMOTE_TURN : COMBAT_STATE.PLAYER_TARGET)) return;
   var spell = this._findSkillById(unit, 'icelance');
   var tile = this.grid.getTile(row, col);
-  if (!spell || !tile || Math.abs(row - unit.gridRow) + Math.abs(col - unit.gridCol) > spell.range ||
+  if (!spell || !tile || this.grid.targetDistance(this.grid.getTile(unit.gridRow, unit.gridCol), tile) > spell.range ||
       !this.grid.shotProfile(unit.gridRow, unit.gridCol, row, col, true).visible || !freezeShallows(tile)) return;
   unit.hasActed = true;
   if (!remote && this.onActionTaken) this.onActionTaken({ kind: 'freeze-water', row, col, unitIdx: this.units.indexOf(unit) });
@@ -627,6 +767,7 @@ function worldItemName(item) {
   if (item === 'healing-potion') return 'healing potion';
   if (item === 'lockpick-kit') return 'lockpick kit';
   if (item === 'key:cave-gate') return 'cave gate key';
+  if (item === 'key:keep-screen') return 'keep gate key';
   return item;
 }
 
@@ -752,10 +893,11 @@ Combat.prototype.targetCover = function (attacker, target, skill) {
 };
 
 Combat.prototype.canAttackFrom = function (attacker, target, skill, tile) {
+  if (target.civilian?.sheltered) return false;
   var range = skill ? skill.range : attacker.attackRange;
   var row = tile ? tile.row : attacker.gridRow;
   var col = tile ? tile.col : attacker.gridCol;
-  var distance = Math.abs(target.gridRow - row) + Math.abs(target.gridCol - col);
+  var distance = this.grid.targetDistance(this.grid.getTile(row, col), this.grid.getTile(target.gridRow, target.gridCol));
   return distance <= range &&
     !(target.hiddenInBrush && attacker.isEnemy !== target.isEnemy && distance > 1) &&
     this.grid.shotProfile(row, col, target.gridRow, target.gridCol, range > 1).visible;
@@ -785,6 +927,7 @@ Combat.prototype.doWait = function () {
 Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
   if (skill && skill.type === 'initiative' && (!this.pendingTurns().includes(target) ||
     Boolean(attacker.isEnemy) !== Boolean(target.isEnemy) || !this.canAttackFrom(attacker, target, skill))) return;
+  var remoteAtStart = this.state === COMBAT_STATE.REMOTE_TURN;
   attacker.hiddenInBrush = false;
   var self  = this;
   this.state = COMBAT_STATE.EXECUTING;
@@ -833,6 +976,12 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
       self.ui.showMessage(attacker.name + ' used ' + (skill ? skill.name : 'Attack') +
         critLabel + ' → ' + target.name + ' took ' + dealt + ' damage!' +
         ' (d20: ' + result.roll + ')' + (result.cover ? ' Target had cover.' : ''));
+      if (skill && self.isEncounterSkill(skill)) attacker.encounterUsed = true;
+      var triangle = result.triangle;
+      if (triangle && triangle !== 1) {
+        self.ui.showMessage(triangle > 1 ? 'Weapon advantage! ×1.25 damage.' : 'Weapon disadvantage. ×0.80 damage.');
+      }
+      self._tryMountainCounter(attacker, target);
 
       // ── Status effects ──────────────────────────────────────────────────
       // Fireball applies Burn (2 HP/turn for 3 turns)
@@ -862,7 +1011,21 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
     attacker.hasActed = true;
 
     if (self.checkEndConditions()) return;
-    self.nextUnit();
+    if (remoteAtStart) {
+      self.state = COMBAT_STATE.REMOTE_TURN;
+      if (!attacker.hasMoved) return;
+      self.nextUnit();
+      return;
+    }
+    if (skill && skill.type === 'initiative') {
+      self.nextUnit();
+      return;
+    }
+    if (!attacker.hasMoved) {
+      self.beginMove(attacker);
+    } else {
+      self.nextUnit();
+    }
   });
 };
 
@@ -916,10 +1079,12 @@ Combat.prototype.calcDamage = function (attacker, target, skill) {
 
   var raw = offensive * skillPower - defensive * 0.5;
   raw = Math.max(1, Math.round(raw + (Math.random() * 3 - 1)));
+  var triangle = this._weaponTriangleMultiplier(attacker, target, skill);
+  raw = Math.max(1, Math.round(raw * triangle));
 
   if (crit) { raw = Math.ceil(raw * 1.5); }
 
-  return { damage: raw, roll: roll, crit: crit, miss: false, cover: cover };
+  return { damage: raw, roll: roll, crit: crit, miss: false, cover: cover, triangle: triangle };
 };
 
 // ─── AI (ally turns) ─────────────────────────────────────────────────────────
@@ -929,7 +1094,7 @@ Combat.prototype.runAITurn = function (unit) {
   if (!unit.isAlive() || unit.hasActed) { this.nextUnit(); return; }
   var self = this;
   var enemies = this.units.filter(function (other) {
-    return other.isEnemy !== unit.isEnemy && other.isAlive();
+    return other.isEnemy !== unit.isEnemy && other.isAlive() && !other.civilian?.sheltered;
   });
   var skills = unit.skills.filter(function (skill) { return !skill.targetsAllies; }).concat(null);
 
@@ -985,6 +1150,16 @@ Combat.prototype.runAITurn = function (unit) {
   }, ice.route);
 };
 
+Combat.prototype._tryMountainCounter = function (attacker, defender) {
+  if (!defender.isAlive() || !attacker.isAlive()) return;
+  var tile = this.grid.getTile(defender.gridRow, defender.gridCol);
+  if (!tile || tile.terrain !== TERRAIN.MOUNTAIN || Math.random() >= 0.30) return;
+  var counterDamage = Math.max(1, Math.round((defender.atk || 1) * 0.5));
+  var dealt = attacker.takeDamage(counterDamage);
+  this.ui.showFloatingNumber(attacker, '-' + dealt, '#78909C');
+  this.ui.showMessage(defender.name + ' counter-attacked from the mountain for ' + dealt + ' damage!');
+};
+
 Combat.prototype.doEnemyAttack = function (attacker, target, skill) {
   var self      = this;
   var result    = this.calcDamage(attacker, target, skill);
@@ -1005,6 +1180,12 @@ Combat.prototype.doEnemyAttack = function (attacker, target, skill) {
         result.crit ? '#FFD700' : '#ff4444');
       self.ui.showMessage(attacker.name + critLabel + ' attacked ' + target.name +
         ' for ' + dealt + ' damage! (d20: ' + result.roll + ')');
+      if (skill && self.isEncounterSkill(skill)) attacker.encounterUsed = true;
+      var triangle = result.triangle;
+      if (triangle && triangle !== 1) {
+        self.ui.showMessage(triangle > 1 ? 'Weapon advantage! ×1.25 damage.' : 'Weapon disadvantage. ×0.80 damage.');
+      }
+      if (!target.civilian) self._tryMountainCounter(attacker, target);
 
       // Enemies can also apply Burn via fireball
       if (skill && skill.id === 'fireball' && !result.miss && target.isAlive()) {
@@ -1022,6 +1203,7 @@ Combat.prototype.doEnemyAttack = function (attacker, target, skill) {
       self.scene.removeUnit(target);
       var tile = self.grid.getTile(target.gridRow, target.gridCol);
       if (tile) tile.unit = null;
+      if (target.civilian) self.recordCivilianCasualty(self._impactSide(attacker));
     }
 
     if (self.checkEndConditions()) return;
@@ -1049,7 +1231,9 @@ Combat.prototype._applyMarketImpact = function (attacker, result) {
   if (!result.market.impact) return ' Fireball scattered off the board.';
   var side = this._impactSide(attacker);
   var impact = result.market.impact;
-  this._ignite(this.grid.getTile(impact.row, impact.col), side);
+  var tile = this.grid.getTile(impact.row, impact.col);
+  this.harmCivilian(tile?.unit, 12, side);
+  this._ignite(tile, side);
   var change = this._damageTerrain(result.market, side);
   if (!change.affected.length) return ' Fireball scattered without damaging property.';
   return ' Property hit: ' + change.affected.join(', ') + '. ' + side +
@@ -1067,6 +1251,12 @@ Combat.prototype._applyDirectFireball = function (attacker, target, result) {
   var side = this._impactSide(attacker);
   this._ignite(tile, side);
   if (tile && this.grid.market) {
+    MARKET_DIRECTIONS.forEach(([dr, dc]) => {
+      var nearby = this.grid.getTile(tile.row + dr, tile.col + dc);
+      if (nearby?.unit?.civilian && this.grid.shotProfile(tile.row, tile.col, nearby.row, nearby.col, false).visible) {
+        this.harmCivilian(nearby.unit, 6, side);
+      }
+    });
     this._damageTerrain(describeImpact(this.grid, tile, Math.min(2, Math.max(1, Math.ceil(result.damage / 12)))), side);
   }
 };
@@ -1081,10 +1271,46 @@ Combat.prototype._damageTerrain = function (outcome, side) {
   var change = applyMarketImpact(this.grid, outcome, side);
   if (!change.affected.length) return change;
   this.scene.renderMarketFeatures(this.grid, change.affected);
-  change.collapsed.forEach(floor => this.scene.collapseMarketRoof?.(floor));
+  var falls = [];
+  change.collapsed.forEach(house => {
+    (house.roofCells || []).forEach(([row, col]) => {
+      var tile = this.grid.getTile(row, col);
+      var unit = tile.unit;
+      tile.unit = null;
+      tile.terrain = TERRAIN.VOID;
+      (this.grid.passages.get(tile) || []).forEach(linked => {
+        this.grid.passages.delete(linked);
+        delete linked.passageName;
+      });
+      this.grid.passages.delete(tile);
+      delete tile.passageName;
+      if (tile.fire) {
+        tile.fire = null;
+        this.scene.renderTileHazard?.(tile);
+      }
+      if (!unit?.isAlive()) return;
+      var below = this.grid.getTileAtPosition(tile.x, tile.y, 0);
+      var landing = [below].concat(this.grid.neighbours(below.row, below.col)).find(function (candidate) {
+        return candidate.terrain.passable && !candidate.unit;
+      });
+      var damage = Math.min(unit.hp, landing ? 6 * tile.z : unit.hp);
+      unit.takeDamage(damage);
+      if (landing) {
+        unit.gridRow = landing.row;
+        unit.gridCol = landing.col;
+        unit.hiddenInBrush = false;
+        this.scene.snapUnit?.(unit);
+      }
+      if (unit.isAlive()) landing.unit = unit;
+      else this.scene.removeUnit(unit);
+      this.ui.updateUnitPanel(unit);
+      falls.push(unit.name + ' fell for ' + damage + ' HP.');
+    });
+    this.scene.collapseMarketRoof?.(house);
+  });
   this.ui.showCollateral(this.grid.market, !!this.localPlayerIndices, change.affected.length +
     (change.affected.length === 1 ? ' feature damaged' : ' features damaged') +
-    (change.collapsed.length ? ' · Roof collapse' : ''));
+    (change.collapsed.length ? ' · Roof collapse' : '') + (falls.length ? ' · ' + falls.join(' ') : ''));
   return change;
 };
 
@@ -1118,7 +1344,9 @@ Combat.prototype.receiveRemoteAction = function (action) {
 
   var self   = this;
   var unit   = this.units[action.unitIdx];
-  if (!unit || unit !== this.currentUnit() || !unit.isAlive() || unit.hasActed) return;
+  if (!unit || unit !== this.currentUnit() || !unit.isAlive()) return;
+  if (action.kind !== 'move' && action.kind !== 'wait' && unit.hasActed) return;
+  if (action.kind === 'move' && !unit.hasActed && unit.hasMoved) return;
 
   if (action.kind === 'move') {
     var oldTile = this.grid.getTile(unit.gridRow, unit.gridCol);
@@ -1145,6 +1373,8 @@ Combat.prototype.receiveRemoteAction = function (action) {
         var nextAction = self.afterRemoteMove;
         self.afterRemoteMove = null;
         self.receiveRemoteAction(nextAction);
+      } else if (unit.hasActed) {
+        self.nextUnit();
       }
     }, ice.route, plan.special);
 

@@ -39,7 +39,7 @@ EditorManager.prototype._setupUIListeners = function() {
   
   var modes = {
     terrain: 'Click a tile to paint terrain.',
-    brick: 'Click a clear grass or dirt lot, or enter coordinates.',
+    brick: 'Pick the center tile of the road-facing row, or enter its coordinates.',
     units: 'Click a clear tile to place a unit. Click a marker to edit it.',
     props: 'Click a tile to place a prop. Click a marker to inspect it.'
   };
@@ -65,6 +65,10 @@ EditorManager.prototype._setupUIListeners = function() {
   };
   document.getElementById('editor-reset-view').onclick = function () {
     self.editor.resetView();
+  };
+  document.getElementById('editor-toggle-roofs').onclick = function () {
+    self.editor.hideRoofs = !self.editor.hideRoofs;
+    self.editor.updateRoofPreview();
   };
   var terrainButtons = document.querySelectorAll('.terrain-btn');
   terrainButtons.forEach(function (button) {
@@ -178,11 +182,12 @@ EditorManager.prototype._setupUIListeners = function() {
   document.querySelector('.download-btn').onclick = function () { self._downloadScenarioJSON(); };
   document.querySelector('.play-btn').onclick = function () { self._playScenario(); };
 
-  function replaceScenario(grid, name, playerClass, enemyClass) {
+  function replaceScenario(grid, name, playerClass, enemyClass, customize) {
     var scenario = createEditorTemplate(grid, name);
     if (playerClass) scenario.units[0].classId = playerClass;
     if (enemyClass) scenario.units[1].classId = enemyClass;
-    self.editor.setScenario(scenario);
+    if (customize) customize(scenario);
+    self.editor.setScenario(scenario, true);
     self._showLoadedMap(name + ' ready to edit or play.');
   }
   document.getElementById('editor-new-blank').onclick = function () {
@@ -215,6 +220,54 @@ EditorManager.prototype._setupUIListeners = function() {
   document.getElementById('editor-hillside-template').onclick = function () {
     replaceScenario(createHillsideGrid(), 'Hillside House', 'archer');
   };
+  document.getElementById('editor-rooftop-template').onclick = function () {
+    replaceScenario(createRooftopGrid(), 'Rooftop Drill', 'archer', 'mage');
+  };
+  document.getElementById('editor-roof-gap-template').onclick = function () {
+    replaceScenario(createRooftopGrid(true), 'Roof Gap Drill', 'archer', 'mage');
+  };
+  document.getElementById('editor-royal-keep-template').onclick = function () {
+    replaceScenario(createRoyalKeepGrid(), 'Royal Keep', 'archer', 'warrior', function (scenario) {
+      Object.assign(scenario.units[0], { name: 'Traveler', gender: 'female',
+        openingSpeech: 'I came for answers about the Bell. Will you let me through?' });
+      Object.assign(scenario.units[1], { name: 'Gate Captain',
+        openingSpeech: 'You rang it? Then the court already knows you are here.' });
+      scenario.units.push({ id: 'keep-court-raider', name: 'Courtyard raider', row: 9, col: 9,
+        team: 2, classId: 'warrior', race: 'human' });
+    });
+  };
+  document.getElementById('editor-bellmarch-template').onclick = function () {
+    self.editor.setScenario(createBellmarchScenario(),true);
+    self._showLoadedMap('Bellmarch ready for editing or exploration.');
+  };
+  document.getElementById('editor-bellmarch-graph').onclick = function () {
+    var scenario = self.editor._scenario;
+    if (!scenario.district) return;
+    openBellmarchEditor(scenario,() => self._updateScenarioInfo(),callback => {
+      self.editor._pickBellmarchLocation = callback;
+      self._updateStatus('Select a tile for the active Bellmarch location.');
+    });
+  };
+  document.getElementById('bellmarch-import').onchange = async function (event) {
+    var file = event.target.files[0];
+    if (!file) return;
+    try {
+      var scenario = JSON.parse(await file.text());
+      if (!scenario.district || scenario.width !== BELLMARCH_SIZE || scenario.height !== BELLMARCH_SIZE ||
+          !Array.isArray(scenario.terrain) || scenario.terrain.length !== BELLMARCH_SIZE ||
+          !scenario.terrain.every(row => Array.isArray(row) && row.length === BELLMARCH_SIZE)) {
+        throw new Error('Choose a 48 × 48 Bellmarch district JSON file.');
+      }
+      var errors = validateBellmarch(scenario);
+      if (errors.length) throw new Error(errors.join(' · '));
+      self.editor.setScenario(scenario,true);
+      self._showLoadedMap(scenario.name + ' imported.');
+    } catch (error) {
+      self._updateStatus(error.message);
+    } finally {
+      event.target.value = '';
+    }
+  };
   document.getElementById('editor-close').onclick = function () {
     fileMenu.open = false;
     history.replaceState(null, '', location.pathname + location.search);
@@ -238,6 +291,7 @@ EditorManager.prototype._showLoadedMap = function (message) {
 
 EditorManager.prototype._updateScenarioInfo = function () {
   var scenario = this.editor._scenario;
+  document.getElementById('editor-bellmarch-graph').hidden = !scenario.district;
   document.getElementById('editor-scenario-size').textContent = scenario.width + ' × ' + scenario.height;
   document.getElementById('editor-scenario-units').textContent = scenario.units.length +
     (scenario.units.length === 1 ? ' unit' : ' units');
@@ -266,7 +320,9 @@ EditorManager.prototype._downloadScenarioJSON = function() {
 EditorManager.prototype._playScenario = function () {
   var self = this;
   try {
-    game.playEditorScenario(JSON.parse(this.editor.getScenarioJSON()), function () {
+    var scenario = JSON.parse(this.editor.getScenarioJSON());
+    var play = scenario.district ? game.playBellmarch : game.playEditorScenario;
+    play(scenario, function () {
       self._playtesting = false;
       updateEditorVisibility();
     });
@@ -390,198 +446,163 @@ EditorManager.prototype._showAIPanel = function() {
   }
 };
 
-/** Show campaign configuration panel. */
-EditorManager.prototype._showCampaignPanel = function() {
-  var campaignMgr = this.editor._campaignManager;
-  var scenario = this.editor._scenario;
-  var campaign = campaignMgr.getCampaign();
-  if (!campaign) {
-    campaign = campaignMgr.createCampaign((scenario && scenario.name ? scenario.name : 'New') + ' Campaign');
-  }
-
-  var scenarioName = (scenario && scenario.name) ? scenario.name : 'Unnamed Scenario';
-  var currentId = 'scenario_' + scenarioName;
-  var hasCurrentNode = campaign.scenarios.some(function(s) { return s.id === currentId; });
-  var safeCampaignName = campaign.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  var safeScenarioName = scenarioName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-  var html = '<h4>📜 Campaign Sequences</h4>' +
-    '<label style="display:block; font-size:10px; color:var(--workspace-muted); margin:4px 0;">Campaign Name</label>' +
-    '<input id="campaign-name" type="text" value="' + safeCampaignName + '" style="width: 100%; padding: 4px; margin: 2px 0; background: var(--workspace-bg); color: var(--workspace-text); border: 1px solid var(--workspace-line); border-radius: 2px;">' +
-    '<button id="campaign-save" style="width:100%; padding:6px; margin-top:4px; background:var(--workspace-raised); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px; cursor:pointer;">💾 Save Campaign</button>' +
-    '<label style="display:block; font-size:10px; color:var(--workspace-muted); margin:8px 0 4px 0;">Load Saved Campaign</label>' +
-    '<select id="campaign-load-select" style="width:100%; padding:4px; background:var(--workspace-bg); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px;">' +
-    '<option value="">-- Select Campaign --</option>';
-
-  campaignMgr.listCampaignNames().forEach(function(name) {
-    html += '<option value="' + name + '">' + name + '</option>';
-  });
-
-  html += '</select>' +
-    '<button id="campaign-load" style="width:100%; padding:6px; margin-top:4px; background:var(--workspace-raised); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px; cursor:pointer;">📂 Load Campaign</button>' +
-    '<hr style="border:none; border-top:1px solid #3a4f6f; margin:8px 0;">' +
-    '<div style="font-size:10px; color:var(--workspace-muted); margin-bottom:4px;">Current Scenario: <strong>' + safeScenarioName + '</strong></div>' +
-    '<button id="campaign-add-current" style="width:100%; padding:6px; margin-bottom:6px; background:var(--workspace-raised); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px; cursor:pointer;">' + (hasCurrentNode ? '✅ Already in Campaign' : '➕ Add Current Scenario') + '</button>' +
-    '<label style="display:block; font-size:10px; color:var(--workspace-muted); margin:4px 0;">Scenario Links</label>' +
-    '<select id="campaign-link-from" style="width:100%; padding:4px; margin:2px 0; background:var(--workspace-bg); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px;"><option value="">From...</option>';
-
-  campaign.scenarios.forEach(function(node) {
-    html += '<option value="' + node.id + '">' + node.name + '</option>';
-  });
-
-  html += '</select>' +
-    '<select id="campaign-link-to" style="width:100%; padding:4px; margin:2px 0; background:var(--workspace-bg); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px;"><option value="">To...</option>';
-
-  campaign.scenarios.forEach(function(node) {
-    html += '<option value="' + node.id + '">' + node.name + '</option>';
-  });
-
-  html += '</select>' +
-    '<button id="campaign-link" style="width:100%; padding:6px; margin-top:4px; background:var(--workspace-raised); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px; cursor:pointer;">🔗 Link Scenarios</button>' +
-    '<button id="campaign-unlink" style="width:100%; padding:6px; margin-top:4px; background:#2b1a2d; color:var(--workspace-text); border:1px solid #7b4a8f; border-radius:2px; cursor:pointer;">✂️ Remove Link</button>' +
-    '<label style="display:block; font-size:10px; color:var(--workspace-muted); margin:8px 0 4px 0;">Start Scenario</label>' +
-    '<select id="campaign-start" style="width:100%; padding:4px; background:var(--workspace-bg); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px;">' +
-    '<option value="">-- Auto --</option>';
-
-  campaign.scenarios.forEach(function(node) {
-    html += '<option value="' + node.id + '" ' + (campaign.startScenarioId === node.id ? 'selected' : '') + '>' + node.name + '</option>';
-  });
-
-  html += '</select>' +
-    '<button id="campaign-set-start" style="width:100%; padding:6px; margin-top:4px; background:var(--workspace-raised); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px; cursor:pointer;">🏁 Set Start</button>' +
-    '<hr style="border:none; border-top:1px solid #3a4f6f; margin:8px 0;">' +
-    '<label style="display:block; font-size:10px; color:var(--workspace-muted); margin:4px 0;">Playback Preview</label>' +
-    '<select id="campaign-preview-from" style="width:100%; padding:4px; background:var(--workspace-bg); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px;">' +
-    '<option value="">Use start scenario</option>';
-
-  campaign.scenarios.forEach(function(node) {
-    html += '<option value="' + node.id + '">' + node.name + '</option>';
-  });
-
-  html += '</select>' +
-    '<button id="campaign-preview" style="width:100%; padding:6px; margin-top:4px; background:var(--workspace-raised); color:var(--workspace-text); border:1px solid var(--workspace-line); border-radius:2px; cursor:pointer;">▶️ Show Next Branches</button>' +
-    '<div id="campaign-preview-output" style="background:var(--workspace-bg); border:1px solid #3a4f6f; border-radius:2px; margin-top:4px; padding:6px; font-size:10px; color:var(--workspace-muted);">Select a node and preview next scenarios.</div>' +
-    '<hr style="border:none; border-top:1px solid #3a4f6f; margin:8px 0;">' +
-    '<div style="max-height:120px; overflow-y:auto; font-size:10px;">';
-
-  if (campaign.scenarios.length === 0) {
-    html += '<p style="color:var(--workspace-muted); margin:0;">No scenarios in campaign yet.</p>';
-  } else {
-    campaign.scenarios.forEach(function(node) {
-      var links = node.nextScenarios.length ? node.nextScenarios.join(', ') : 'None';
-      html += '<div style="background:var(--workspace-bg); border:1px solid #3a4f6f; border-radius:2px; padding:4px; margin-bottom:4px;">' +
-        '<strong>' + node.name + '</strong><br>' +
-        'ID: ' + node.id + '<br>' +
-        'Next: ' + links +
-        '</div>';
-    });
-  }
-
-  html += '</div>';
-
-  var panel = document.getElementById('editor-settings-panel');
-  if (panel) {
-    panel.innerHTML = html;
-  } else {
-    return;
-  }
-
+/** Build and play a campaign from saved stage snapshots. */
+EditorManager.prototype._showCampaignPanel = function () {
+  var manager = this.editor._campaignManager;
+  var draft = this.editor._scenario;
+  var campaign = manager.getCampaign() || manager.createCampaign(draft.name + ' Campaign');
   var self = this;
+  var panel = document.getElementById('editor-settings-panel');
+  panel.innerHTML = [
+    '<h4>Campaign Builder</h4>',
+    '<label>Campaign name <input id="campaign-name" maxlength="80"></label>',
+    '<div class="campaign-actions"><button id="campaign-save" type="button">Save Campaign</button>',
+    '<button id="campaign-new" type="button">New Campaign</button></div>',
+    '<label>Saved campaigns <select id="campaign-load-select"></select></label>',
+    '<button id="campaign-load" type="button">Load Campaign</button>',
+    '<p id="campaign-draft"></p><button id="campaign-add-current" type="button"></button>',
+    '<label>Campaign stage <select id="campaign-stage"></select></label>',
+    '<div class="campaign-actions"><button id="campaign-open" type="button">Edit Stage</button>',
+    '<button id="campaign-set-start" type="button">Set as Start</button>',
+    '<button id="campaign-remove" type="button">Remove from Draft</button></div>',
+    '<p id="campaign-start-label"></p>',
+    '<label>Next stage <select id="campaign-link-to"></select></label>',
+    '<div class="campaign-actions"><button id="campaign-link" type="button">Add Route</button>',
+    '<button id="campaign-unlink" type="button">Remove Route</button></div>',
+    '<p id="campaign-preview-output"></p>',
+    '<button id="campaign-play" type="button">Play Campaign</button>'
+  ].join('');
 
-  document.getElementById('campaign-save').addEventListener('click', function() {
-    var name = document.getElementById('campaign-name').value.trim();
-    if (!name) {
-      self._updateStatus('❌ Campaign name is required');
-      return;
-    }
-    campaignMgr.saveCampaign(name);
-    self._updateStatus('💾 Campaign saved: ' + name);
+  function field(id) { return panel.querySelector('#campaign-' + id); }
+  var selected = field('stage');
+  var destination = field('link-to');
+  var loadSelect = field('load-select');
+  var currentNode = campaign.scenarios.find(function (stage) { return stage.id === draft.campaignStageId; });
+  field('name').value = campaign.name;
+  field('draft').textContent = 'Current map · ' + draft.name;
+  field('add-current').textContent = currentNode ? 'Update Campaign Stage' : 'Add Current Stage';
+  field('name').oninput = function () { campaign.name = this.value; };
+  loadSelect.add(new Option('Choose a saved campaign', ''));
+  manager.listCampaignNames().forEach(function (name) { loadSelect.add(new Option(name, name)); });
+  field('load').disabled = true;
+  loadSelect.onchange = function () { field('load').disabled = !loadSelect.value; };
+
+  campaign.scenarios.forEach(function (stage) { selected.add(new Option(stage.name, stage.id)); });
+  if (!campaign.scenarios.length) selected.add(new Option('No stages yet', ''));
+  selected.value = currentNode?.id || campaign.startScenarioId || selected.value;
+  field('play').disabled = !campaign.scenarios.length;
+
+  function showRoutes() {
+    var id = selected.value;
+    var start = campaign.scenarios.find(function (stage) { return stage.id === campaign.startScenarioId; });
+    field('start-label').textContent = start ? 'Starts at ' + start.name : 'Add a stage to set a starting point.';
+    destination.replaceChildren(new Option('Choose a destination', ''));
+    campaign.scenarios.forEach(function (stage) {
+      if (stage.id !== id) destination.add(new Option(stage.name, stage.id));
+    });
+    var next = campaign.getNextScenarios(id);
+    field('preview-output').textContent = next.length ? 'Routes to ' + next.map(stage => stage.name).join(', ') :
+      'No outgoing routes.';
+    ['open', 'set-start', 'remove'].forEach(function (action) { field(action).disabled = !id; });
+    destination.disabled = destination.options.length < 2;
+    updateRouteButtons();
+  }
+  function updateRouteButtons() {
+    var exists = campaign.getNextScenarios(selected.value).some(function (stage) {
+      return stage.id === destination.value;
+    });
+    field('link').disabled = !destination.value || exists;
+    field('unlink').disabled = !exists;
+  }
+  selected.onchange = showRoutes;
+  destination.onchange = updateRouteButtons;
+  showRoutes();
+
+  function run(action) {
+    return function () {
+      try { action(); }
+      catch (error) { self._updateStatus(error.message); }
+    };
+  }
+  field('new').onclick = function () {
+    manager.createCampaign(draft.name + ' Campaign');
+    self._showCampaignPanel();
+  };
+  field('save').onclick = run(function () {
+    var name = field('name').value.trim();
+    if (!name) throw new Error('Enter a campaign name.');
+    var errors = campaign.validate();
+    if (errors.length) throw new Error(errors[0]);
+    manager.saveCampaign(name);
+    self._showCampaignPanel();
+    self._updateStatus('Saved campaign ' + name + ' in this browser.');
+  });
+  field('load').onclick = run(function () {
+    if (!manager.loadCampaignByName(loadSelect.value)) throw new Error('Campaign could not be loaded.');
+    self._showCampaignPanel();
+    self._updateStatus('Loaded campaign ' + loadSelect.value + '.');
+  });
+  field('add-current').onclick = run(function () {
+    var snapshot = JSON.parse(self.editor.getScenarioJSON());
+    buildEditorBattle(snapshot);
+    var id = currentNode?.id || globalThis.crypto?.randomUUID?.() || 'stage-' + Date.now();
+    draft.campaignStageId = snapshot.campaignStageId = id;
+    delete snapshot.campaign;
+    if (currentNode) Object.assign(currentNode, { name: draft.name, snapshot: snapshot });
+    else campaign.addScenario(id, draft.name, snapshot);
+    self._showCampaignPanel();
+    self._updateStatus('Saved ' + draft.name + ' to the campaign draft.');
+  });
+  field('open').onclick = run(function () {
+    var stage = campaign.getStage(selected.value);
+    if (!stage) throw new Error('This stage snapshot is missing.');
+    stage.campaignStageId = selected.value;
+    self.editor.setScenario(stage, true);
+    self._showLoadedMap('Editing ' + stage.name + '. Use Update Campaign Stage to apply changes.');
     self._showCampaignPanel();
   });
-
-  document.getElementById('campaign-load').addEventListener('click', function() {
-    var selected = document.getElementById('campaign-load-select').value;
-    if (!selected) {
-      self._updateStatus('❌ Select a campaign to load');
-      return;
-    }
-    var loaded = campaignMgr.loadCampaignByName(selected);
-    if (!loaded) {
-      self._updateStatus('❌ Failed to load campaign');
-      return;
-    }
-    self._updateStatus('📂 Campaign loaded: ' + selected);
+  field('set-start').onclick = function () {
+    campaign.startScenarioId = selected.value;
+    showRoutes();
+  };
+  field('remove').onclick = function () {
+    campaign.removeScenario(selected.value);
     self._showCampaignPanel();
+  };
+  field('link').onclick = function () {
+    campaign.linkScenarios(selected.value, destination.value);
+    showRoutes();
+  };
+  field('unlink').onclick = function () {
+    campaign.unlinkScenarios(selected.value, destination.value);
+    showRoutes();
+  };
+  field('play').onclick = run(function () {
+    var errors = campaign.validate();
+    if (errors.length) throw new Error(errors[0]);
+    var stages = new Map(campaign.scenarios.map(function (node) {
+      var stage = campaign.getStage(node.id);
+      if (!stage) throw new Error('Open or re-add ' + node.name + ' to restore its stage snapshot.');
+      buildEditorBattle(stage);
+      return [node.id, stage];
+    }));
+    self._playCampaignStage(campaign, stages, campaign.startScenarioId);
   });
-
-  document.getElementById('campaign-add-current').addEventListener('click', function() {
-    if (!scenario || !scenario.name) {
-      self._updateStatus('❌ Save or name the current scenario first');
-      return;
-    }
-    var existing = campaign.scenarios.some(function(s) { return s.id === currentId; });
-    if (!existing) {
-      campaign.addScenario(currentId, scenario.name);
-      self._updateStatus('➕ Added scenario to campaign: ' + scenario.name);
-    } else {
-      self._updateStatus('ℹ️ Scenario already linked in campaign');
-    }
-    self._showCampaignPanel();
-  });
-
-  document.getElementById('campaign-link').addEventListener('click', function() {
-    var fromId = document.getElementById('campaign-link-from').value;
-    var toId = document.getElementById('campaign-link-to').value;
-    if (!fromId || !toId) {
-      self._updateStatus('❌ Select both source and destination scenarios');
-      return;
-    }
-    if (fromId === toId) {
-      self._updateStatus('❌ A scenario cannot link to itself');
-      return;
-    }
-    campaign.linkScenarios(fromId, toId);
-    self._updateStatus('🔗 Linked campaign nodes');
-    self._showCampaignPanel();
-  });
-
-  document.getElementById('campaign-unlink').addEventListener('click', function() {
-    var fromId = document.getElementById('campaign-link-from').value;
-    var toId = document.getElementById('campaign-link-to').value;
-    if (!fromId || !toId) {
-      self._updateStatus('❌ Select both source and destination scenarios');
-      return;
-    }
-    var ok = campaign.unlinkScenarios(fromId, toId);
-    self._updateStatus(ok ? '✂️ Link removed' : '⚠️ Link not found');
-    self._showCampaignPanel();
-  });
-
-  document.getElementById('campaign-set-start').addEventListener('click', function() {
-    var startId = document.getElementById('campaign-start').value;
-    campaign.startScenarioId = startId || (campaign.scenarios[0] ? campaign.scenarios[0].id : null);
-    self._updateStatus(campaign.startScenarioId ? '🏁 Campaign start set' : '⚠️ No scenarios in campaign');
-    self._showCampaignPanel();
-  });
-
-  document.getElementById('campaign-preview').addEventListener('click', function() {
-    var selected = document.getElementById('campaign-preview-from').value;
-    var fromId = selected || campaign.startScenarioId;
-    var outputEl = document.getElementById('campaign-preview-output');
-    if (!fromId) {
-      outputEl.textContent = 'Set a start scenario or select one to preview.';
-      return;
-    }
-    var next = campaign.getNextScenarios(fromId);
-    if (!next.length) {
-      outputEl.textContent = 'No branches after this scenario. Campaign would end here.';
-      return;
-    }
-    outputEl.textContent = 'Next branches: ' + next.map(function(n) { return n.name; }).join(', ');
-  });
-
-  this._updateStatus('📜 Campaign panel ready: linking and branching enabled');
 };
+
+EditorManager.prototype._playCampaignStage = function (campaign, stages, id) {
+  var self = this;
+  game.playEditorScenario(stages.get(id), function () {
+    self._playtesting = false;
+    updateEditorVisibility();
+  }, {
+    next: campaign.getNextScenarios(id),
+    advance: function (nextId) { self._playCampaignStage(campaign, stages, nextId); }
+  });
+  this._playtesting = true;
+  updateEditorVisibility();
+};
+
 
 /** Configure AI for a specific unit. */
 EditorManager.prototype._configureUnitAI = function(unit) {

@@ -162,6 +162,7 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
 
   // ── Grant EXP (via shared helper on the game object) ─────────────────────
   var gains = game.distributeExp(expGained);
+  game.awardBattleGold();
 
   // ── Level-up → closing cutscene → next chapter ────────────────────────────
   var doLevelUp = function (callback) {
@@ -187,10 +188,12 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
 
       if (nextChapter) {
         // Advance stage and play the next opening cutscene
-        game.stage++;
         self._battleEventsUsed = {};
-        game.ui.playCutscene(nextChapter.title, nextChapter.opening, function () {
-          game.startBattle(false);
+        game.visitSupplyShop(function () {
+          game.stage++;
+          game.ui.playCutscene(nextChapter.title, nextChapter.opening, function () {
+            game.startBattle(false);
+          });
         });
       } else {
         // Story complete — show a final victory screen then return to title

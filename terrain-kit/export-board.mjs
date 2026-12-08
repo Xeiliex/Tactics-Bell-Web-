@@ -17,6 +17,8 @@ const parts = new Map();
 const lines = ['// Assembled board from Stage Editor JSON. Print pieces separately.',
   'use <' + include + '>', ''];
 const surfaces = new Map();
+const roofDecks = new Map();
+const raisedFloors = new Map();
 
 function cell(row, col) {
   if (!Number.isInteger(row) || !Number.isInteger(col) || row < 0 || col < 0 ||
@@ -27,6 +29,28 @@ function cell(row, col) {
 function place(part, x, y, z = 0, rotation = 0) {
   parts.set(part, (parts.get(part) || 0) + 1);
   lines.push(`translate([${x},${y},${z}]) rotate([0,0,${rotation}]) kit_part("${part}");`);
+}
+
+for (const area of kit.areas || []) {
+  if (area.surfaceHeightMm === undefined) continue;
+  const [dx, dy] = area.offset || [0, 0];
+  if (!Number.isInteger(area.surfaceHeightMm) || area.surfaceHeightMm <= 0) {
+    throw new Error('Invalid raised floor height.');
+  }
+  for (const [row, col] of area.cells) {
+    cell(row, col);
+    raisedFloors.set(`${row},${col}`, { position: cell(row + dy, col + dx), height: area.surfaceHeightMm });
+  }
+}
+
+for (const house of kit.buildings || []) {
+  for (const [row, col] of house.roofCells || []) {
+    cell(row, col);
+    const area = kit.areas?.find(entry => entry.cells.some(([r, c]) => r === row && c === col));
+    if (area?.offset?.[2] !== 1) throw new Error('Roof deck needs a level-one area.');
+    const [dx, dy] = area.offset;
+    roofDecks.set(`${row},${col}`, { house, position: cell(row + dy, col + dx) });
+  }
 }
 
 for (const floor of kit.floors || []) {
@@ -50,6 +74,7 @@ const isRidge = (row, col) => scenario.terrain[row]?.[col] === 'mountain';
 for (let row = 0; row < scenario.height; row++) {
   for (let col = 0; col < scenario.width; col++) {
     const [x, y] = cell(row, col);
+    if (roofDecks.has(`${row},${col}`) || raisedFloors.has(`${row},${col}`)) continue;
     const surface = surfaces.get(`${x},${y}`);
     const terrain = scenario.terrain[row][col];
     if (terrain === 'void') continue;
@@ -71,8 +96,47 @@ for (let row = 0; row < scenario.height; row++) {
   }
 }
 
+for (const furnishing of kit.furnishings || []) {
+  const { asset, row, col, xMm = 0, yMm = 0, heightMm = 0 } = furnishing;
+  if (!['castle-fountain', 'hall-tapestry', 'oak-chair', 'oak-sideboard'].includes(asset) ||
+      ![xMm, yMm, heightMm].every(Number.isFinite)) throw new Error('Invalid furnishing placement.');
+  const raised = raisedFloors.get(`${row},${col}`);
+  const [x, y] = raised?.position ?? cell(row, col);
+  place(asset, x + xMm, y + yMm, (raised ? raised.height + 5 : 5) + heightMm);
+}
+
+for (const house of kit.buildings || []) {
+  if (!house.roofCollapsed && !house.roofCells) {
+    // The center is between rows or columns, so cell() is for the doorway only.
+    cell(house.entrance.row, house.entrance.col);
+    const keep = house.style === 'royal-keep';
+    const roofParts = keep ? (house.width === 5 ? ['keep-roof-left', 'keep-roof-right'] : ['keep-roof']) :
+      ['house-roof'];
+    for (const roof of roofParts) {
+      place(roof, house.col * 50, house.row * -50, keep ? 133 : 45, (house.direction % 2) * 90);
+    }
+  }
+}
+
+for (const { house, position: [x, y] } of roofDecks.values()) {
+  if (!house.roofCollapsed) place('timber-floor', x, y, 45);
+}
+
+for (const { position: [x, y], height } of raisedFloors.values()) {
+  place('timber-floor', x, y, height);
+}
+
 for (const feature of kit.features || []) {
   const [x, y] = cell(feature.row, feature.col);
+  if (feature.kind === 'well') {
+    place(feature.hp ? 'castle-well' : 'rubble', x + 11, y, 5);
+    continue;
+  }
+  if (feature.kind === 'tower' && feature.style === 'castle') {
+    place(feature.hp ? 'castle-tower' : 'rubble', x, y, 5);
+    if (feature.hp) place('castle-banner', x, y, 145, 36);
+    continue;
+  }
   if (feature.kind === 'stall') {
     place(feature.hp ? 'market-stall' : 'rubble', x, y, 5);
     continue;
@@ -91,16 +155,25 @@ for (const feature of kit.features || []) {
     place('rock-wall', cx, cy, 5, angle);
     continue;
   }
-  for (const side of [-1, 1]) {
+  if (feature.style === 'castle') {
+    const prefix = feature.buildingId ? 'keep-' : 'castle-';
+    const part = prefix + (feature.kind === 'door' ? 'gate' : feature.opening === 'noble' ? 'noble-window' : feature.kind);
+    place(feature.hp ? part : 'rubble', cx, cy, 5, angle);
+    if (feature.kind === 'door' && feature.hp && feature.locked) {
+      place(feature.gate === 'portcullis' ? 'castle-portcullis' : 'lock-leaf', cx, cy, 5, angle);
+    }
+    continue;
+  }
+  for (const side of feature.material === 'masonry' ? [] : [-1, 1]) {
     const offset = side * 20.25;
     place('wall-post', cx + (dc ? 0 : offset), cy + (dc ? offset : 0),
       5, angle + (side === 1 ? 180 : 0));
   }
-  const prefix = feature.material === 'brick' ? 'brick-' : 'wall-';
-  const panel = prefix + (feature.kind === 'wall' ? (feature.hp === 1 ? 'damaged' : 'intact') : feature.kind);
+  const prefix = feature.material === 'masonry' ? 'masonry-' : feature.material === 'brick' ? 'brick-' : 'wall-';
+  const panel = prefix + (feature.kind === 'wall' ? (feature.hp < (feature.maxHp ?? 2) ? 'damaged' : 'intact') : feature.kind);
   place(feature.hp ? panel : 'rubble', cx, cy, 5, angle);
   if (feature.hp && feature.kind === 'door' && feature.locked) place('lock-leaf', cx, cy, 5, angle);
-  if (feature.hp && feature.kind === 'window') place('window-frame', cx, cy, 20.125, angle);
+  if (feature.hp && feature.kind === 'window' && feature.material !== 'masonry') place('window-frame', cx, cy, 20.125, angle);
 }
 
 for (const loot of kit.loot || []) {
@@ -112,12 +185,15 @@ for (const loot of kit.loot || []) {
 }
 
 for (const link of kit.links || []) {
+  if (link.ends.some(([row, col]) => roofDecks.get(`${row},${col}`)?.house.roofCollapsed)) continue;
   lines.push('// ' + link.name.replace(/[\r\n]/g, ' '));
   link.ends.forEach(([row, col], end) => {
-    const [x, y] = cell(row, col);
+    const deck = roofDecks.get(`${row},${col}`);
+    const floor = raisedFloors.get(`${row},${col}`);
+    const [x, y] = deck?.position || floor?.position || cell(row, col);
     const asset = link.kind === 'mouth' && end === 0 ? 'cave-mouth' :
       link.kind === 'ladder' ? 'attic-ladder' : 'stone-steps';
-    place(asset, x, y, 5);
+    place(asset, x, y, deck ? 50 : (floor?.height || 0) + 5);
   });
 }
 

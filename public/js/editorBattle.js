@@ -20,6 +20,7 @@ function buildEditorBattle(scenario) {
 
   var party = [];
   var enemies = [];
+  var speech = [];
   var playerIndex = scenario.units.findIndex(function (unit) { return unit.team === 1; });
   scenario.units.forEach(function (placement, index) {
     var row = placement.row ?? placement.gridRow, col = placement.col ?? placement.gridCol;
@@ -43,11 +44,14 @@ function buildEditorBattle(scenario) {
     unit.gridRow = row;
     unit.gridCol = col;
     tile.unit = unit;
+    if (typeof placement.openingSpeech === 'string' && placement.openingSpeech.trim()) {
+      speech.push({ unit: unit, text: placement.openingSpeech.trim().slice(0, 160) });
+    }
     if (unit.isPlayer) party.unshift(unit);
     else (enemy ? enemies : party).push(unit);
   });
   if (playerIndex < 0 || !enemies.length) throw new Error('Place at least one player and one enemy before testing.');
-  return { grid: grid, party: party, enemies: enemies };
+  return { grid: grid, party: party, enemies: enemies, speech: speech };
 }
 
 function createEditorTemplate(grid, name) {

@@ -8,10 +8,12 @@
 var TILE_STEP = 1.15;   // world-space units per grid cell
 var KIT_TILE_MM = 50;
 var KIT_FIGURE_MM = 32;
+var KEEP_EAVES_MM = 128;
+var CASTLE_TOWER_DECK_MM = 140;
 
 // ─── Graphics quality setting ─────────────────────────────────────────────────
-// 'high' (default): load OBJ models for characters and terrain.
-// 'low': skip OBJ loading and use procedural fallback meshes only.
+// High enables full scene effects. Low keeps the stage kit and uses simpler
+// shadows and terrain materials.
 // Initialised from the hardware-tier detection; can be overridden by the user
 // via the title-screen toggle (stored in localStorage as 'tactics-bell-gfx').
 var GRAPHICS_QUALITY = (function () {
@@ -185,8 +187,9 @@ function GameScene() {
 
 // ─── Init ────────────────────────────────────────────────────────────────────
 
-GameScene.prototype.init = function (canvasId) {
+GameScene.prototype.init = function (canvasId, options = {}) {
   var canvas = document.getElementById(canvasId);
+  this._detailedEffects = GRAPHICS_QUALITY === 'high' && !options.district;
   
   // Check for WebGL support
   try {
@@ -246,13 +249,11 @@ GameScene.prototype.init = function (canvasId) {
   hemi.groundColor  = new BABYLON.Color3(0.15, 0.08, 0.2);
   hemi.specular     = BABYLON.Color3.Black();
 
-  // Shadow generator — quality scaled by hardware tier
-  var shadowMapSize = (typeof HARDWARE_TIER !== 'undefined' && HARDWARE_TIER === 'low') ? 512 : 1024;
-  this._shadowGenerator = new BABYLON.ShadowGenerator(shadowMapSize, dirLight);
+  this._shadowGenerator = new BABYLON.ShadowGenerator(this._detailedEffects ? 1024 : 512, dirLight);
 
   // Use high-quality Contact Hardening Shadows (PCSS) on high-end hardware for
-  // softer, more realistic shadows.  Falls back to PCF on lower-end.
-  if (typeof HARDWARE_TIER === 'undefined' || HARDWARE_TIER !== 'low') {
+  // softer shadows. Use PCF under the Low graphics preset.
+  if (this._detailedEffects) {
     this._shadowGenerator.useContactHardeningShadow = true;
     this._shadowGenerator.contactHardeningLightSizeUVRatio = 0.07; // Softness
     this._shadowGenerator.setDarkness(0.4); // Less intense shadows
@@ -262,12 +263,13 @@ GameScene.prototype.init = function (canvasId) {
 
   this._shadowGenerator.bias = 0.005;
 
-  // Glow layer for bloom effects on emissive materials (lava, crystals, magic)
-  this._glowLayer = new BABYLON.GlowLayer('glow', this.scene, {
-    mainTextureFixedSize: 512,
-    blurKernelSize: 64
-  });
-  this._glowLayer.intensity = 0.6;
+  if (this._detailedEffects) {
+    this._glowLayer = new BABYLON.GlowLayer('glow', this.scene, {
+      mainTextureFixedSize: 512,
+      blurKernelSize: 64
+    });
+    this._glowLayer.intensity = 0.6;
+  }
 
   // Render loop
   var self = this;
@@ -294,7 +296,63 @@ GameScene.prototype.init = function (canvasId) {
 
 GameScene.prototype.gridToWorld = function (row, col) {
   var offset = ((this._gridSize - 1) * TILE_STEP) / 2;
+  var tile = Number.isInteger(row) && Number.isInteger(col) ? this._terrainGrid?.getTile(row, col) : null;
+  var height = tile?.surfaceHeightMm ?? (tile?.roofBuildingId ? tile.z * 40 : 0);
+  if (height) {
+    return new BABYLON.Vector3(tile.x * TILE_STEP - offset, height * TILE_STEP / KIT_TILE_MM,
+      tile.y * TILE_STEP - offset);
+  }
   return new BABYLON.Vector3(col * TILE_STEP - offset, 0, row * TILE_STEP - offset);
+};
+
+GameScene.prototype.playSpeech = function (lines) {
+  this._stopSpeech?.();
+  if (!this.scene || !lines.length) return;
+  var view = this;
+  var scene = this.scene;
+  var canvas = this.engine.getRenderingCanvas();
+  var bubble = document.createElement('div');
+  bubble.className = 'character-speech';
+  bubble.hidden = true;
+  bubble.setAttribute('role', 'status');
+  var speaker = document.createElement('strong');
+  var text = document.createElement('span');
+  bubble.append(speaker, text);
+  canvas.parentElement.append(bubble);
+  var index = 0, timer;
+  var observer = scene.onAfterRenderObservable.add(function () {
+    if (!timer) return;
+    var node = view._unitNodes[lines[index].unit.id];
+    if (!node) { bubble.hidden = true; return; }
+    var head = node.glow.position.clone();
+    head.y += 1.02;
+    var width = view.engine.getRenderWidth();
+    var height = view.engine.getRenderHeight();
+    var point = BABYLON.Vector3.Project(head, BABYLON.Matrix.Identity(), scene.getTransformMatrix(),
+      view.camera.viewport.toGlobal(width, height));
+    bubble.hidden = point.z < 0 || point.z > 1 || point.x < 0 || point.x > width ||
+      point.y < 0 || point.y > height;
+    if (bubble.hidden) return;
+    var left = canvas.offsetLeft + point.x / width * canvas.clientWidth;
+    var top = canvas.offsetTop + point.y / height * canvas.clientHeight;
+    var half = bubble.offsetWidth / 2 + 8;
+    bubble.style.left = Math.min(canvas.clientWidth - half, Math.max(half, left)) + 'px';
+    bubble.style.top = top + 'px';
+  });
+  var stop = this._stopSpeech = function () {
+    clearTimeout(timer);
+    scene.onAfterRenderObservable.remove(observer);
+    bubble.remove();
+    view._stopSpeech = null;
+  };
+  function nextLine() {
+    if (index >= lines.length) { view._stopSpeech(); return; }
+    var line = lines[index];
+    speaker.textContent = line.unit.name;
+    text.textContent = line.text;
+    timer = setTimeout(function () { index++; nextLine(); }, Math.max(3600, line.text.length * 48));
+  }
+  scene.executeWhenReady(function () { if (view._stopSpeech === stop) nextLine(); });
 };
 
 // Use the same tree silhouette in authoring and battle, independent of OBJ loading.
@@ -385,18 +443,26 @@ function addStageRelief(scene, base, pitch, terrain, row, col, isRidge, flow) {
 }
 
 GameScene.prototype.renderGrid = function (grid) {
+  var royalKeep = grid.market?.buildings?.some(house => house.style === 'royal-keep');
+  var sun = this.scene.getLightByName('dir');
+  var sky = this.scene.getLightByName('hemi');
+  sun.intensity = royalKeep ? 0.85 : 1.1;
+  sky.intensity = royalKeep ? 0.38 : 0.5;
   this._gridSize = grid.size;
   this._terrainGrid = grid;
   this._stageWaterFlow = stageWaterRoute(grid.market?.riverPath);
   this._townWind = grid.market && grid.market.wind;
+  this._keepGrass?.dispose(false, true);
+  this._keepGrass = null;
   if (this._debrisGround) { this._debrisGround.dispose(); this._debrisGround = null; }
   if (this._marketNodes) {
-    Object.values(this._marketNodes).forEach(function (root) { root.dispose(false, true); });
+    Object.values(this._marketNodes).forEach(disposeMarketNode);
   }
 
   // Dispose old tiles
   this._tileMeshes.forEach(function (m) { m.dispose(); });
   this._tileMeshes = [];
+  Object.values(this._tileMat).forEach(function (material) { material.dispose(false, true); });
   this._tileMat    = {};
 
   // Dispose old environmental props
@@ -404,6 +470,7 @@ GameScene.prototype.renderGrid = function (grid) {
   this._propMeshes = [];
 
   var self = this;
+  var meadow = [];
 
   for (var r = 0; r < grid.size; r++) {
     for (var c = 0; c < grid.size; c++) {
@@ -417,11 +484,13 @@ GameScene.prototype.renderGrid = function (grid) {
       var box = BABYLON.MeshBuilder.CreateBox('tile_' + r + '_' + c, {
         width: TILE_STEP, height: tileH, depth: TILE_STEP
       }, this.scene);
-      box.position = new BABYLON.Vector3(pos.x, tileH / 2 - 0.15, pos.z);
+      box.position = new BABYLON.Vector3(pos.x,
+        pos.y > 0 ? pos.y - tileH / 2 : tileH / 2 - 0.15, pos.z);
 
       // Reuse PBR material per terrain type
       var matKey = terrain.name;
-      if (!this._tileMat[matKey]) {
+      var textured = royalKeep && applyKeepGround(box, terrain.name.toLowerCase(), r, c, TILE_STEP);
+      if (!textured && !this._tileMat[matKey]) {
         var mat  = new BABYLON.PBRMaterial('mat_' + matKey, this.scene);
         var pbr  = TERRAIN_PBR_PROPS[matKey] || { metallic: 0.0, roughness: 0.82 };
         mat.albedoColor = new BABYLON.Color3(terrain.r, terrain.g, terrain.b);
@@ -434,8 +503,7 @@ GameScene.prototype.renderGrid = function (grid) {
         }
 
         // Subtle surface micro-detail via procedural noise (ambient/AO variation)
-        // Skipped on low-end hardware to avoid GPU overhead.
-        if (typeof HARDWARE_TIER === 'undefined' || HARDWARE_TIER !== 'low') {
+        if (this._detailedEffects) {
           var noiseTex = new BABYLON.NoiseProceduralTexture('noise_' + matKey, TERRAIN_NOISE_SIZE, this.scene);
           noiseTex.octaves              = TERRAIN_NOISE_OCTAVES;
           noiseTex.persistence          = TERRAIN_NOISE_PERSISTENCE;
@@ -446,7 +514,7 @@ GameScene.prototype.renderGrid = function (grid) {
 
         this._tileMat[matKey] = mat;
       }
-      box.material    = this._tileMat[matKey];
+      if (!textured) box.material = this._tileMat[matKey];
       box.metadata    = { row: r, col: c };
       box.isPickable  = true;
       box.receiveShadows = true;
@@ -463,14 +531,18 @@ GameScene.prototype.renderGrid = function (grid) {
       if (terrain === TERRAIN.FOREST) {
         this._propMeshes.push.apply(this._propMeshes, buildStageTrees(this.scene, pos, TILE_STEP));
       }
+      if (royalKeep && terrain === TERRAIN.GRASS && (grid.size < 30 || r >= 14 && r <= 28 && c >= 30 && c <= 43)) meadow.push(pos);
     }
   }
+  this._keepGrass = buildKeepGrass(this.scene, meadow, TILE_STEP);
 
-  this.cameraRig.setBoard(grid.size, TILE_STEP, !!grid.market);
+  this.cameraRig.setBoard(grid.size, TILE_STEP, !!grid.market, royalKeep);
   var roofsControl = document.getElementById('btn-town-roofs');
-  if (roofsControl) roofsControl.hidden = !(grid.market && (grid.market.floors || []).some(function (floor) {
-    return floor.roof !== false;
-  }));
+  if (roofsControl) roofsControl.hidden = !(grid.market && ((grid.market.buildings || []).some(function (house) {
+    return !house.roofCollapsed && !house.roofCells;
+  }) || (grid.market.floors || []).some(function (floor) {
+    return floor.roof !== false && !floor.roofCollapsed;
+  })));
 
   // Asynchronously replace fallback boxes with terrain models when files exist
   if (grid.market) {
@@ -517,6 +589,51 @@ GameScene.prototype.renderGrid = function (grid) {
 
 GameScene.prototype.renderKitSurfaces = function (grid) {
   var self = this, pitch = this._kitPitch || TILE_STEP;
+    (grid.market.estate?.towers || []).forEach(function ([row,col,height],index) {
+      var key = 'estate-spire-' + index;
+      var root = new BABYLON.TransformNode(key,self.scene);
+      self._marketNodes[key] = root;
+      root.position.copyFrom(self.gridToWorld(row,col));
+      root.scaling.setAll(pitch);
+      var roof = BABYLON.MeshBuilder.CreateCylinder(key + '-roof',
+        {diameterTop:0,diameterBottom:.96,height:height - 2.95,tessellation:8},self.scene);
+      roof.parent = root;
+      roof.position.y = (height + 2.95) / 2;
+      roof.isPickable = false;
+      roof.material = new BABYLON.StandardMaterial(key + '-copper',self.scene);
+      roof.material.diffuseColor.set(.16,.39,.37);
+      roof.material.specularColor.set(.3,.5,.43);
+      if (grid.market.estate.bell?.[0] === row && grid.market.estate.bell?.[1] === col) {
+        var bell = BABYLON.MeshBuilder.CreateCylinder(key + '-bell',
+          {diameterTop:.19,diameterBottom:.32,height:.29,tessellation:16},self.scene);
+        bell.position.set(0,3.16,.42);
+        bell.parent = root;
+        bell.isPickable = false;
+        bell.material = new BABYLON.StandardMaterial(key + '-bronze',self.scene);
+        bell.material.diffuseColor.set(.72,.49,.18);
+        bell.material.emissiveColor.set(.15,.069,.015);
+      }
+    });
+    (grid.market.furnishings || []).forEach(function (placement, index) {
+      var center = self.gridToWorld(placement.row, placement.col);
+      var scale = pitch / KIT_TILE_MM;
+      center.x += (placement.xMm || 0) * scale;
+      center.z -= (placement.yMm || 0) * scale;
+      center.y += (placement.heightMm || 0) * scale;
+      self._loadMarketModel(placement.asset, center, 0, 'furnishing-' + index);
+      if (placement.asset === 'castle-fountain') {
+        var water = new BABYLON.TransformNode('fountain-water-' + index, self.scene);
+        water.position.copyFrom(center);
+        water.position.y += 4.8 * scale;
+        self._marketNodes[water.name] = water;
+        addStageWater(self.scene, water, 25 * scale, 'fountain', placement.row, placement.col);
+      }
+    });
+    (grid.market.braziers || []).forEach(function ([row, col, shift], index) {
+      var point = self.gridToWorld(row, col);
+      point.x += shift * pitch;
+      addKeepBrazier(self.scene, point, pitch, self._marketNodes, index);
+    });
     this.renderMarketFeatures(grid);
     grid.market.roads.forEach(function (placement) {
       var road = self.gridToWorld(placement.row, placement.col);
@@ -553,7 +670,29 @@ GameScene.prototype.renderKitSurfaces = function (grid) {
       roof.y = 44 * pitch / KIT_TILE_MM;
       self._loadMarketModel('town-roof', roof, 0, 'roof-' + placement.row + '-' + placement.col);
     });
+    (grid.market.buildings || []).forEach(function (house) {
+      if (house.roofCollapsed) return;
+      if (house.roofCells) {
+        house.roofCells.forEach(function ([row, col]) {
+          if (!grid.getTile(row, col).roofBuildingId) return;
+          var deck = self.gridToWorld(row, col);
+          deck.y += 0.004 - 5 * pitch / KIT_TILE_MM;
+          self._loadMarketModel('timber-floor', deck, 0, 'roof-deck-' + row + '-' + col);
+        });
+        return;
+      }
+      var roof = self.gridToWorld(house.row, house.col);
+      var isKeep = house.style === 'royal-keep';
+      roof.y = (isKeep ? KEEP_EAVES_MM : 40) * pitch / KIT_TILE_MM;
+      var roofAsset = isKeep ? (house.width === 5 ? 'keep-roof-wide' : 'keep-roof') : 'house-roof';
+      self._loadMarketModel(roofAsset, roof,
+        house.direction % 2 * Math.PI / 2, 'roof-' + house.id);
+    });
     (grid.market.links || []).forEach(function (link, index) {
+      if ((grid.market.buildings || []).some(function (house) {
+        return house.roofCollapsed && house.roofCells?.some(([r, c]) =>
+          link.ends.some(([row, col]) => row === r && col === c));
+      })) return;
       link.ends.forEach(function ([row, col], end) {
         var key = 'passage-' + index + '-' + end;
         var pos = self.gridToWorld(row, col);
@@ -575,7 +714,7 @@ GameScene.prototype.renderRoomLoot = function (loot) {
     this._loadMarketModel('supply-chest', spot, 0, 'chest-' + loot.id);
   }
   if (loot.taken) {
-    if (this._marketNodes[key]) this._marketNodes[key].dispose(false, true);
+    if (this._marketNodes[key]) disposeMarketNode(this._marketNodes[key]);
     delete this._marketNodes[key];
     return;
   }
@@ -618,55 +757,174 @@ function roomWoodTexture(scene, name) {
   return texture;
 }
 
+var castleStoneTextures = new WeakMap();
+
+function castleStoneMaterialTextures(scene) {
+  var cached = castleStoneTextures.get(scene);
+  if (cached) return cached;
+  var size = 256;
+  var diffuse = new BABYLON.DynamicTexture('castle-stone', size, scene, true);
+  var normal = new BABYLON.DynamicTexture('castle-stone-normal', size, scene, true);
+  var context = diffuse.getContext();
+  var image = context.createImageData(size, size);
+  var relief = new Float32Array(size * size);
+  function noise(x, y, cell) {
+    var period = size / cell;
+    var col = Math.floor(x / cell), row = Math.floor(y / cell);
+    var fx = x / cell - col, fy = y / cell - row;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    function sample(c, r) {
+      var seed = Math.imul(c % period + 1, 1597334677) ^ Math.imul(r % period + 1, 3812015801);
+      return (Math.imul(seed ^ (seed >>> 16), 2246822519) >>> 8) / 16777216;
+    }
+    var top = sample(col, row) * (1 - fx) + sample(col + 1, row) * fx;
+    var bottom = sample(col, row + 1) * (1 - fx) + sample(col + 1, row + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+  }
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      var i = (y * size + x) * 4;
+      var coarse = noise(x, y, 64), grain = noise(x, y, 8), pitting = noise(x, y, 2);
+      var color = 114 + coarse * 31 + grain * 31 + pitting * 19 - (pitting < 0.23 ? 11 : 0);
+      relief[i / 4] = grain * 2 + pitting * 0.55;
+      image.data[i] = color + 7;
+      image.data[i + 1] = color + 3;
+      image.data[i + 2] = color - 5;
+      image.data[i + 3] = 255;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  var normalContext = normal.getContext();
+  var normalImage = normalContext.createImageData(size, size);
+  function height(x, y) {
+    return relief[((y + size) % size) * size + (x + size) % size];
+  }
+  for (var y = 0; y < size; y++) {
+    for (var x = 0; x < size; x++) {
+      var dx = height(x - 1, y) - height(x + 1, y);
+      var dy = height(x, y + 1) - height(x, y - 1);
+      var inverseLength = 1 / Math.hypot(dx, dy, 1);
+      var i = (y * size + x) * 4;
+      normalImage.data[i] = (1 + dx * inverseLength) * 127.5;
+      normalImage.data[i + 1] = (1 + dy * inverseLength) * 127.5;
+      normalImage.data[i + 2] = (1 + inverseLength) * 127.5;
+      normalImage.data[i + 3] = 255;
+    }
+  }
+  normalContext.putImageData(normalImage, 0, 0);
+  normal.level = 0.35;
+  [diffuse, normal].forEach(function (texture) {
+    texture.wrapU = texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
+    texture.anisotropicFilteringLevel = 4;
+    texture.update();
+  });
+  var textures = { diffuse: diffuse, normal: normal };
+  castleStoneTextures.set(scene, textures);
+  return textures;
+}
+
+var marketAssetCaches = new WeakMap();
+var marketModelRoots = new WeakSet();
+
+function disposeMarketNode(node) {
+  node.dispose(false, !marketModelRoots.has(node));
+}
+
+function marketModelMaterial(scene, materials, asset, meshName, roadSurface) {
+  var roadTop = meshName === 'road-top';
+  var key = roadTop ? (roadSurface === 'gravel' ? 'gravel' : 'cobble') : asset + ':' + meshName;
+  if (materials.has(key)) return materials.get(key);
+  var mat;
+  if (roadTop) {
+    mat = roadSurfaceMaterial(scene, roadSurface === 'gravel');
+  } else {
+    mat = new BABYLON.StandardMaterial('market-material-' + key, scene);
+    mat.diffuseColor = BABYLON.Color3.FromHexString(
+      meshName === 'bridge-water' ? '#347bad' : asset === 'river-bridge' ? '#916241' :
+      asset.indexOf('road-') === 0 ? '#77865c' :
+      meshName === 'tapestry-trim' ? '#cfa059' :
+      asset === 'castle-banner' || asset === 'hall-tapestry' ? '#aa314e' : asset === 'castle-portcullis' ? '#49423a' :
+      asset.startsWith('keep-roof') ? '#4e5660' :
+      asset.startsWith('castle-') ? '#898b84' :
+      asset.startsWith('brick-') || asset.startsWith('masonry-') ? '#a15c47' :
+      (asset === 'town-roof' || asset === 'house-roof') ? '#b28645' : asset === 'timber-floor' ? '#b79166' :
+      asset === 'rock-wall' || asset === 'cave-mouth' ? '#666675' :
+      asset === 'lock-leaf' || asset === 'key-token' ? '#ad883f' :
+      asset === 'lockpick-token' ? '#53687b' :
+      asset === 'rubble' ? '#77716a' : asset === 'window-frame' ? '#c9975b' : '#895331'
+    );
+    if (asset.startsWith('oak-') || asset === 'supply-chest') {
+      mat.diffuseColor.set(1, 1, 1);
+      mat.diffuseTexture = roomWoodTexture(scene, key);
+      mat.specularColor.set(0.09, 0.08, 0.06);
+    } else if (asset === 'potion-vial') {
+      mat.diffuseColor = BABYLON.Color3.FromHexString('#44d9a1');
+      mat.emissiveColor = BABYLON.Color3.FromHexString('#227d55');
+    } else if (asset.startsWith('keep-') ||
+        (asset.startsWith('castle-') && !['castle-banner', 'castle-portcullis'].includes(asset))) {
+      var roof = asset.startsWith('keep-roof');
+      mat.diffuseColor.set(roof ? 0.66 : 1, roof ? 0.7 : 1, roof ? 0.8 : 1);
+      if (meshName === 'stone-mortar') mat.diffuseColor.set(0.63, 0.60, 0.54);
+      var stone = castleStoneMaterialTextures(scene);
+      mat.diffuseTexture = stone.diffuse;
+      mat.bumpTexture = stone.normal;
+      mat.specularColor.set(0.08, 0.08, 0.08);
+    }
+  }
+  materials.set(key, mat);
+  return mat;
+}
+
 GameScene.prototype._loadMarketModel = function (asset, position, angle, key, roadSurface) {
   var slots = this._marketNodes;
   var scene = this.scene;
   var selfShadowCaster = this._shadowGenerator;
-  var previous = slots[key];
-  if (previous) previous.dispose(false, true);
+  if (slots[key]) disposeMarketNode(slots[key]);
   var root = new BABYLON.TransformNode('market-' + key, scene);
+  marketModelRoots.add(root);
   slots[key] = root;
   root.position.copyFrom(position);
   root.scaling.setAll(this._kitPitch || TILE_STEP);
   root.rotation.y = angle;
-  BABYLON.SceneLoader.ImportMesh('', 'models/market/', asset + '.obj', scene, function (meshes) {
-    if (root.isDisposed() || slots[key] !== root) {
-      meshes.forEach(function (mesh) { mesh.dispose(); });
-      return;
-    }
-    meshes.forEach(function (mesh) {
-      // Babylon's OBJ importer negates X on this scene. Restore the handed
-      // bend so its physical and digital ports use the same rotation.
-      if (asset === 'road-bend') mesh.bakeTransformIntoVertices(BABYLON.Matrix.Scaling(-1, 1, 1));
-      mesh.parent = root;
+
+  var cache = marketAssetCaches.get(scene);
+  if (!cache) {
+    cache = { models: new Map(), materials: new Map() };
+    marketAssetCaches.set(scene, cache);
+  }
+  var model = cache.models.get(asset);
+  if (!model) {
+    model = {};
+    cache.models.set(asset, model);
+    model.pending = BABYLON.SceneLoader.LoadAssetContainerAsync('models/market/', asset + '.obj', scene)
+      .then(function (container) {
+        if (scene.isDisposed) { container.dispose(); return; }
+        // Babylon disposes asset containers that were never added when the scene closes.
+        // OBJ imports negate X. Restore the bend's handedness before sharing geometry.
+        if (asset === 'road-bend') container.meshes.forEach(function (mesh) {
+          mesh.bakeTransformIntoVertices(BABYLON.Matrix.Scaling(-1, 1, 1));
+        });
+        model.meshes = container.meshes;
+      }).catch(function (error) {
+        cache.models.delete(asset);
+        if (!scene.isDisposed) console.error('Unable to load market model ' + asset, error);
+      });
+  }
+
+  function mount() {
+    if (!model.meshes || root.isDisposed() || slots[key] !== root) return;
+    model.meshes.forEach(function (source) {
+      // Keep each placement independently visible and destructible.
+      var mesh = source.clone(source.name, root, true);
       mesh.isPickable = false;
-      var mat = new BABYLON.StandardMaterial('market-material-' + key, scene);
-      mat.diffuseColor = BABYLON.Color3.FromHexString(
-        mesh.name === 'bridge-water' ? '#347bad' : asset === 'river-bridge' ? '#916241' :
-        mesh.name === 'road-top' ? '#b6956f' : asset.indexOf('road-') === 0 ? '#77865c' :
-        asset.startsWith('brick-') ? '#a15c47' :
-        asset === 'town-roof' ? '#b28645' : asset === 'timber-floor' ? '#b79166' :
-        asset === 'rock-wall' || asset === 'cave-mouth' ? '#666675' :
-        asset === 'lock-leaf' || asset === 'key-token' ? '#ad883f' :
-        asset === 'lockpick-token' ? '#53687b' :
-        asset === 'rubble' ? '#77716a' : asset === 'window-frame' ? '#c9975b' : '#895331'
-      );
-      if (['oak-table', 'oak-bench', 'supply-chest'].includes(asset)) {
-        mat.diffuseColor.set(1, 1, 1);
-        mat.diffuseTexture = roomWoodTexture(scene, key);
-        mat.specularColor.set(0.09, 0.08, 0.06);
-      } else if (asset === 'potion-vial') {
-        mat.diffuseColor = BABYLON.Color3.FromHexString('#44d9a1');
-        mat.emissiveColor = BABYLON.Color3.FromHexString('#227d55');
-      }
-      if (mesh.name === 'road-top') {
-        mat.dispose();
-        mesh.material = roadSurfaceMaterial(scene, roadSurface === 'gravel');
-      } else mesh.material = mat;
+      mesh.material = marketModelMaterial(scene, cache.materials, asset, source.name, roadSurface);
       mesh.receiveShadows = true;
       if (selfShadowCaster) selfShadowCaster.addShadowCaster(mesh);
     });
-  });
+  }
+  if (model.meshes) mount();
+  else model.pending.then(mount);
 };
 
 GameScene.prototype.renderMarketFeatures = function (grid, ids) {
@@ -674,13 +932,14 @@ GameScene.prototype.renderMarketFeatures = function (grid, ids) {
   grid.market.features.forEach(function (feature) {
     if (ids && !ids.includes(feature.id)) return;
     var center = self.gridToWorld(feature.row, feature.col);
+    if (feature.kind === 'well') center.x += 0.22 * pitch;
     var angle = 0;
     if (feature.direction !== undefined) {
       var offset = MARKET_DIRECTIONS[feature.direction];
       center.x += offset[1] * pitch / 2;
       center.z += offset[0] * pitch / 2;
       angle = offset[1] ? Math.PI / 2 : 0;
-      if (!ids && feature.kind !== 'fence' && feature.material !== 'rock') {
+      if (!ids && feature.kind !== 'fence' && feature.style !== 'castle' && !['rock', 'masonry'].includes(feature.material)) {
         [-1, 1].forEach(function (side) {
           var post = center.clone();
           post.x += Math.cos(angle) * side * 0.405 * pitch;
@@ -690,28 +949,36 @@ GameScene.prototype.renderMarketFeatures = function (grid, ids) {
         });
       }
     }
-    var prefix = feature.material === 'brick' ? 'brick-' : 'wall-';
+    var prefix = feature.material === 'masonry' ? 'masonry-' : feature.material === 'brick' ? 'brick-' : 'wall-';
+    var castlePrefix = feature.buildingId ? 'keep-' : 'castle-';
     var asset = !feature.hp ? 'rubble' : feature.kind === 'stall' ? 'market-stall' :
       feature.kind === 'fence' ? 'yard-fence' :
       feature.material === 'rock' ? 'rock-wall' :
+      feature.style === 'castle' ? castlePrefix + (feature.kind === 'door' ? 'gate' :
+        feature.opening === 'noble' ? 'noble-window' : feature.kind) :
       prefix + (feature.kind === 'wall' ? (feature.hp < (feature.maxHp ?? 2) ? 'damaged' : 'intact') : feature.kind);
     self._loadMarketModel(asset, center, angle, feature.id);
+    if (feature.kind === 'tower' && feature.style === 'castle' && feature.hp) {
+      var banner = center.clone();
+      banner.y += CASTLE_TOWER_DECK_MM * pitch / KIT_TILE_MM;
+      self._loadMarketModel('castle-banner', banner, -Math.PI / 5, feature.id + '-banner');
+    }
     var leafKey = feature.id + '-lock-leaf';
     if (feature.kind === 'door' && blocksGridEdge(feature)) {
-      self._loadMarketModel('lock-leaf', center, angle, leafKey);
+      self._loadMarketModel(feature.gate === 'portcullis' ? 'castle-portcullis' : 'lock-leaf', center, angle, leafKey);
     } else if (self._marketNodes[leafKey]) {
-      self._marketNodes[leafKey].dispose(false, true);
+      disposeMarketNode(self._marketNodes[leafKey]);
       delete self._marketNodes[leafKey];
     }
     if (ids && !feature.hp) self._throwDebris(center, feature.material);
-    if (feature.kind === 'window') {
+    if (feature.kind === 'window' && feature.style !== 'castle' && feature.material !== 'masonry') {
       var frameKey = feature.id + '-frame';
       if (feature.hp) {
         var frame = center.clone();
         frame.y += 15.125 * pitch / KIT_TILE_MM;
         self._loadMarketModel('window-frame', frame, angle, frameKey);
       } else if (self._marketNodes[frameKey]) {
-        self._marketNodes[frameKey].dispose(false, true);
+        disposeMarketNode(self._marketNodes[frameKey]);
         delete self._marketNodes[frameKey];
       }
     }
@@ -732,12 +999,34 @@ GameScene.prototype._animateTownWind = function () {
 };
 
 GameScene.prototype.collapseMarketRoof = function (floor) {
-  var key = 'roof-' + floor.row + '-' + floor.col;
+  var key = 'roof-' + (floor.id || floor.row + '-' + floor.col);
   var roof = this._marketNodes?.[key];
-  if (roof) { roof.dispose(false, true); delete this._marketNodes[key]; }
+  if (roof) { disposeMarketNode(roof); delete this._marketNodes[key]; }
+  (floor.roofCells || []).forEach(([row, col]) => {
+    var tile = this._terrainGrid.getTile(row, col);
+    tile.mesh?.dispose();
+    tile.mesh = null;
+    var deckKey = 'roof-deck-' + row + '-' + col;
+    if (this._marketNodes[deckKey]) {
+      disposeMarketNode(this._marketNodes[deckKey]);
+      delete this._marketNodes[deckKey];
+    }
+  });
+  (this._terrainGrid.market.links || []).forEach((link, index) => {
+    if (!link.ends.some(([row, col]) => this._terrainGrid.getTile(row, col).roofBuildingId === floor.id)) return;
+    [0, 1].forEach(end => {
+      var key = 'passage-' + index + '-' + end;
+      [key, key + '-label'].forEach(name => {
+        if (!this._marketNodes[name]) return;
+        disposeMarketNode(this._marketNodes[name]);
+        delete this._marketNodes[name];
+      });
+    });
+  });
   var center = this.gridToWorld(floor.row, floor.col);
-  center.y = 44 * TILE_STEP / KIT_TILE_MM;
-  this._throwDebris(center, 'timber', true);
+  var keep = floor.style === 'royal-keep';
+  center.y = (keep ? KEEP_EAVES_MM : floor.id ? 40 : 44) * TILE_STEP / KIT_TILE_MM;
+  this._throwDebris(center, keep ? 'stone' : 'timber', true);
 };
 
 GameScene.prototype.renderTileHazard = function (tile) {
@@ -782,11 +1071,13 @@ GameScene.prototype._throwDebris = function (center, material, collapse) {
   var wind = this._townWind;
   var drift = wind ? MARKET_DIRECTIONS[wind.direction] : [0, 0];
   var strength = wind ? wind.strength : 0;
-  var key = material === 'brick' ? 'brick-debris' : 'timber-debris';
+  var isBrick = material === 'brick' || material === 'masonry';
+  var isStone = material === 'stone' || material === 'rock';
+  var key = isStone ? 'stone-debris' : isBrick ? 'brick-debris' : 'timber-debris';
   var surface = scene.getMaterialByName(key);
   if (!surface) {
     surface = new BABYLON.StandardMaterial(key, scene);
-    surface.diffuseColor = BABYLON.Color3.FromHexString(material === 'brick' ? '#aa6550' : '#79523a');
+    surface.diffuseColor = BABYLON.Color3.FromHexString(isStone ? '#777c7e' : isBrick ? '#aa6550' : '#79523a');
   }
   for (var i = 0; i < 5; i++) {
     var mesh = BABYLON.MeshBuilder.CreateBox('breach-fragment',
@@ -918,7 +1209,7 @@ GameScene.prototype._upgradeToModels = function (grid) {
             pbrMat.emissiveColor     = new BABYLON.Color3(pbr.emissiveR, pbr.emissiveG, pbr.emissiveB);
             pbrMat.emissiveIntensity = pbr.emissiveIntensity;
           }
-          if (typeof HARDWARE_TIER === 'undefined' || HARDWARE_TIER !== 'low') {
+          if (self._detailedEffects) {
             var noiseTex = new BABYLON.NoiseProceduralTexture('modelNoise_' + terrainName, TERRAIN_NOISE_SIZE, self.scene);
             noiseTex.octaves              = TERRAIN_NOISE_OCTAVES;
             noiseTex.persistence          = TERRAIN_NOISE_PERSISTENCE;
@@ -1114,7 +1405,7 @@ GameScene.prototype._upgradeUnitsToModels = function (units) {
     console.log('🎨 [BATTLE] Composing model for class:', classId, 'gender:', gender);
 
     // Determine outfit based on class
-    var outfitId = self._classToOutfit(classId);
+    var outfitId = unit.civilian ? 'peasant' : self._classToOutfit(classId);
     
     // Compose the character
     var config = {
@@ -1150,7 +1441,7 @@ GameScene.prototype._upgradeUnitsToModels = function (units) {
           ? KIT_FIGURE_MM / KIT_TILE_MM * TILE_STEP / height : 1;
         clone.scaling.scaleInPlace(factor);
         node.groundOffset = Number.isFinite(bounds.min.y) ? -bounds.min.y * factor : 0;
-        clone.position = new BABYLON.Vector3(pos.x, node.groundOffset, pos.z);
+        clone.position = new BABYLON.Vector3(pos.x, pos.y + node.groundOffset, pos.z);
         clone.isPickable = false;
 
         // Add shadows
@@ -1484,7 +1775,7 @@ GameScene.prototype.spawnUnit = function (unit) {
   var body = BABYLON.MeshBuilder.CreateCylinder('body_' + unit.id, {
     height: 0.6, diameter: 0.45, tessellation: 16
   }, this.scene);
-  body.position = new BABYLON.Vector3(pos.x, 0.35, pos.z);
+  body.position = new BABYLON.Vector3(pos.x, pos.y + 0.35, pos.z);
   var bMat = new BABYLON.PBRMaterial('bmat_' + unit.id, this.scene);
   bMat.albedoColor  = bodyColor;
   bMat.metallic     = 0.45;
@@ -1500,7 +1791,7 @@ GameScene.prototype.spawnUnit = function (unit) {
   var head = BABYLON.MeshBuilder.CreateSphere('head_' + unit.id, {
     diameter: 0.28, segments: 12
   }, this.scene);
-  head.position = new BABYLON.Vector3(pos.x, 0.78, pos.z);
+  head.position = new BABYLON.Vector3(pos.x, pos.y + 0.78, pos.z);
   var hMat = new BABYLON.PBRMaterial('hmat_' + unit.id, this.scene);
   hMat.albedoColor  = new BABYLON.Color3(1.0, 0.86, 0.70);
   hMat.metallic     = 0.0;
@@ -1515,15 +1806,16 @@ GameScene.prototype.spawnUnit = function (unit) {
   var glow = BABYLON.MeshBuilder.CreateTorus('glow_' + unit.id, {
     diameter: 0.65, thickness: 0.07, tessellation: 18
   }, this.scene);
-  glow.position = new BABYLON.Vector3(pos.x, 0.03, pos.z);
+  glow.position = new BABYLON.Vector3(pos.x, pos.y + 0.03, pos.z);
   var gMat = new BABYLON.StandardMaterial('gmat_' + unit.id, this.scene);
   gMat.emissiveColor = new BABYLON.Color3(1, 0.9, 0.1);
   gMat.alpha = 0;
   glow.material = gMat;
   glow.isPickable = false;
 
-  this._unitNodes[unit.id] = { body: body, head: head, glow: glow };
-  this._spawnWeapon(unit);
+  this._unitNodes[unit.id] = { body: body, head: head, glow: glow,
+    tile: this._terrainGrid.getTile(unit.gridRow, unit.gridCol) };
+  if (!unit.civilian) this._spawnWeapon(unit);
 };
 
 // ─── Weapon mesh ─────────────────────────────────────────────────────────────
@@ -1559,7 +1851,7 @@ GameScene.prototype._spawnWeapon = function (unit) {
       { width: 0.05, height: 0.26, depth: 0.02 }, scene);
   }
 
-  mesh.position   = new BABYLON.Vector3(pos.x + WEAPON_OFFSET_X, WEAPON_OFFSET_Y, pos.z);
+  mesh.position   = new BABYLON.Vector3(pos.x + WEAPON_OFFSET_X, pos.y + WEAPON_OFFSET_Y, pos.z);
   mesh.isPickable = false;
 
   var mat = new BABYLON.PBRMaterial('wpnmat_' + unit.id, scene);
@@ -1597,22 +1889,14 @@ GameScene.prototype.snapUnit = function (unit) {
   var node = this._unitNodes[unit.id];
   if (!node) return;
   var pos = this.gridToWorld(unit.gridRow, unit.gridCol);
-  if (node.model) {
-
-    node.model.position.x = pos.x;
-    node.model.position.z = pos.z;
-  } else {
-    node.body.position.x = pos.x;
-    node.body.position.z = pos.z;
-    node.head.position.x = pos.x;
-    node.head.position.z = pos.z;
-  }
-  node.glow.position.x = pos.x;
-  node.glow.position.z = pos.z;
+  node.tile = this._terrainGrid.getTile(unit.gridRow, unit.gridCol);
+  if (node.model) node.model.position.set(pos.x, pos.y + (node.groundOffset || 0), pos.z);
+  node.body.position.set(pos.x, pos.y + 0.35, pos.z);
+  node.head.position.set(pos.x, pos.y + 0.78, pos.z);
+  node.glow.position.set(pos.x, pos.y + 0.03, pos.z);
   var weapon = this._weaponNodes[unit.id];
   if (weapon) {
-    weapon.position.x = pos.x + WEAPON_OFFSET_X;
-    weapon.position.z = pos.z;
+    weapon.position.set(pos.x + WEAPON_OFFSET_X, pos.y + WEAPON_OFFSET_Y, pos.z);
   }
 };
 
@@ -1633,10 +1917,11 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
   if (!node) { if (onDone) onDone(); return; }
 
   var pos    = this.gridToWorld(tile.row, tile.col);
-  var offset = (this._gridSize - 1) / 2;
-  var source = this._terrainGrid.getTile(Math.round(node.glow.position.z / TILE_STEP + offset),
-    Math.round(node.glow.position.x / TILE_STEP + offset));
-  if (source && source.area !== tile.area) {
+  var source = node.tile;
+  node.tile = this._terrainGrid.getTile(tile.row, tile.col);
+  if (source && source.area !== node.tile.area &&
+      !source.roofBuildingId && !node.tile.roofBuildingId &&
+      !source.surfaceHeightMm && !node.tile.surfaceHeightMm) {
     var weapon = this._weaponNodes[unit.id];
     [node.body, node.head, node.glow, node.model, weapon].filter(Boolean).forEach(function (mesh) {
       mesh.position.x = pos.x + (mesh === weapon ? WEAPON_OFFSET_X : 0);
@@ -1645,20 +1930,31 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
     if (onDone) onDone();
     return;
   }
-  var frames = 20;
+  var jumping = traversal === 'jump';
+  var frames = jumping ? 30 : 20;
   var scene  = this.scene;
   var ease   = new BABYLON.CubicEase();
   ease.setEasingMode(BABYLON.EasingFunction.EASINGMODE_EASEINOUT);
 
+  function positionKeys(mesh, xOffset, yOffset, arc = 0) {
+    var start = mesh.position.clone();
+    var end = new BABYLON.Vector3(pos.x + xOffset, pos.y + yOffset, pos.z);
+    var keys = [{ frame: 0, value: start }];
+    if (arc) {
+      var midpoint = BABYLON.Vector3.Lerp(start, end, 0.5);
+      midpoint.y += arc;
+      keys.push({ frame: frames / 2, value: midpoint });
+    }
+    keys.push({ frame: frames, value: end });
+    return keys;
+  }
+  var jumpArc = jumping ? 0.38 : 0;
   var animGlow = new BABYLON.Animation(
     'moveGlow_' + unit.id, 'position', 60,
     BABYLON.Animation.ANIMATIONTYPE_VECTOR3,
     BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
   );
-  animGlow.setKeys([
-    { frame: 0,      value: node.glow.position.clone() },
-    { frame: frames, value: new BABYLON.Vector3(pos.x, 0.03, pos.z) }
-  ]);
+  animGlow.setKeys(positionKeys(node.glow, 0, 0.03, jumpArc));
   animGlow.setEasingFunction(ease);
   node.glow.animations = [animGlow];
   scene.beginAnimation(node.glow, 0, frames, false, 1);
@@ -1668,21 +1964,15 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
     var dx = pos.x - node.model.position.x;
     var dz = pos.z - node.model.position.z;
     if (dx || dz) node.model.rotation.y = Math.atan2(dx, dz);
-    this._playMotionClip(node, 'walk');
+    if (!jumping) this._playMotionClip(node, 'walk');
     // Enhanced walking animation for GLTF models with skeletons
     var animModel = new BABYLON.Animation(
       'moveModel_' + unit.id, 'position', 60,
       BABYLON.Animation.ANIMATIONTYPE_VECTOR3,
       BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
     );
-    animModel.setKeys([
-      { frame: 0,      value: node.model.position.clone() },
-      { frame: frames / 2, value: new BABYLON.Vector3(
-        (node.model.position.x + pos.x) / 2,
-        (node.groundOffset || 0) + (traversal === 'vault' ? 0.29 : traversal === 'ford' ? -0.055 : 0),
-        (node.model.position.z + pos.z) / 2) },
-      { frame: frames, value: new BABYLON.Vector3(pos.x, node.groundOffset || 0, pos.z) }
-    ]);
+    animModel.setKeys(positionKeys(node.model, 0, node.groundOffset || 0,
+      jumping ? jumpArc : traversal === 'vault' ? 0.29 : traversal === 'ford' ? -0.055 : 0));
     animModel.setEasingFunction(ease);
 
     node.model.animations = [animModel];
@@ -1694,10 +1984,7 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
         BABYLON.Animation.ANIMATIONTYPE_VECTOR3,
         BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
       );
-      animWpnM.setKeys([
-        { frame: 0,      value: weapon.position.clone() },
-        { frame: frames, value: new BABYLON.Vector3(pos.x + WEAPON_OFFSET_X, weapon.position.y, pos.z) }
-      ]);
+      animWpnM.setKeys(positionKeys(weapon, WEAPON_OFFSET_X, WEAPON_OFFSET_Y, jumpArc));
       animWpnM.setEasingFunction(ease);
       weapon.animations = [animWpnM];
       scene.beginAnimation(weapon, 0, frames, false, 1);
@@ -1714,20 +2001,14 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
     BABYLON.Animation.ANIMATIONTYPE_VECTOR3,
     BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
   );
-  animBody.setKeys([
-    { frame: 0,      value: node.body.position.clone() },
-    { frame: frames, value: new BABYLON.Vector3(pos.x, 0.35, pos.z) }
-  ]);
+  animBody.setKeys(positionKeys(node.body, 0, 0.35, jumpArc));
 
   var animHead = new BABYLON.Animation(
     'moveHead_' + unit.id, 'position', 60,
     BABYLON.Animation.ANIMATIONTYPE_VECTOR3,
     BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
   );
-  animHead.setKeys([
-    { frame: 0,      value: node.head.position.clone() },
-    { frame: frames, value: new BABYLON.Vector3(pos.x, 0.78, pos.z) }
-  ]);
+  animHead.setKeys(positionKeys(node.head, 0, 0.78, jumpArc));
 
   [animBody, animHead].forEach(function (a) { a.setEasingFunction(ease); });
 
@@ -1739,10 +2020,7 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
       BABYLON.Animation.ANIMATIONTYPE_VECTOR3,
       BABYLON.Animation.ANIMATIONLOOPMODE_CONSTANT
     );
-    animWpnB.setKeys([
-      { frame: 0,      value: weapon.position.clone() },
-      { frame: frames, value: new BABYLON.Vector3(pos.x + WEAPON_OFFSET_X, weapon.position.y, pos.z) }
-    ]);
+    animWpnB.setKeys(positionKeys(weapon, WEAPON_OFFSET_X, WEAPON_OFFSET_Y, jumpArc));
     animWpnB.setEasingFunction(ease);
     weapon.animations = [animWpnB];
     scene.beginAnimation(weapon, 0, frames, false, 1);
@@ -1827,7 +2105,7 @@ GameScene.prototype._spawnHitParticles = function (unit, skillType, skillId) {
   if (bigSpell) { baseCount = isLow ? 28 : 70; }
 
   var ps = new BABYLON.ParticleSystem('hit_' + unit.id + '_' + Date.now(), baseCount, scene);
-  ps.emitter    = new BABYLON.Vector3(pos.x, 0.5, pos.z);
+  ps.emitter    = new BABYLON.Vector3(pos.x, pos.y + 0.5, pos.z);
   ps.minEmitBox = new BABYLON.Vector3(-0.15, 0,   -0.15);
   ps.maxEmitBox = new BABYLON.Vector3( 0.15, 0.2,  0.15);
 
@@ -2005,8 +2283,8 @@ GameScene.prototype._launchProjectile = function (attacker, target, skillType, s
 
   var startPos = this.gridToWorld(attacker.gridRow, attacker.gridCol);
   var endPos   = this.gridToWorld(target.gridRow,   target.gridCol);
-  startPos.y = 0.55;
-  endPos.y   = 0.55;
+  startPos.y += 0.55;
+  endPos.y   += 0.55;
 
   // Pick projectile emissive colour by skill (else-if ensures first match wins)
   var pr, pg, pb;
@@ -2058,6 +2336,7 @@ GameScene.prototype._launchProjectile = function (attacker, target, skillType, s
 GameScene.prototype.removeUnit = function (unit) {
   var node = this._unitNodes[unit.id];
   if (!node) return;
+  var sheltered = unit.civilian?.sheltered;
 
   // For glTF models node.model is a TransformNode — PhysicsImpostor needs a
   // Mesh, so fall back to the first child mesh when available.
@@ -2078,7 +2357,7 @@ GameScene.prototype.removeUnit = function (unit) {
     ? BABYLON.PhysicsImpostor.BoxImpostor
     : BABYLON.PhysicsImpostor.CylinderImpostor;
 
-  try {
+  if (!sheltered) try {
     physMesh.physicsImpostor = new BABYLON.PhysicsImpostor(
       physMesh, impostorType,
       { mass: 1, restitution: 0.3, friction: 0.6 }, this.scene
@@ -2104,13 +2383,15 @@ GameScene.prototype.removeUnit = function (unit) {
     this.scene.onBeforeRenderObservable.remove(glow._spinObs);
     glow._spinObs = null;
   }
-  setTimeout(function () {
+  var dispose = function () {
     if (model)  model.dispose();
     if (body)   body.dispose();
     if (head)   head.dispose();
     if (glow)   glow.dispose();
     if (weapon) weapon.dispose();
-  }, 1600);
+  };
+  if (sheltered) dispose();
+  else setTimeout(dispose, 1600);
   delete this._unitNodes[unit.id];
   delete this._weaponNodes[unit.id];
 };
@@ -2182,6 +2463,7 @@ GameScene.prototype.setClickHandler = function (callback) {
 // ─── Cleanup (dispose scene on screen change) ────────────────────────────────
 
 GameScene.prototype.dispose = function () {
+  this._stopSpeech?.();
   if (this._battleCanvasResize) {
     this._battleCanvasResize.disconnect();
     this._battleCanvasResize = null;

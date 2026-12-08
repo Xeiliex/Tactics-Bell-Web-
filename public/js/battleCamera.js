@@ -28,10 +28,11 @@ function BattleCameraRig(scene, camera) {
   this.resetControl.onclick = () => this.reset();
 }
 
-BattleCameraRig.prototype.setBoard = function (size, pitch, town) {
+BattleCameraRig.prototype.setBoard = function (size, pitch, town, fortified) {
   this.size = size;
   this.pitch = pitch;
   this.town = town;
+  this.boardBeta = fortified ? 0.48 : town ? 0.73 : Math.PI / 3.5;
   this.setUnits([]);
   this.reset();
 };
@@ -63,7 +64,7 @@ BattleCameraRig.prototype.reset = function () {
   camera.lowerRadiusLimit = 3 * this.pitch;
   camera.upperRadiusLimit = this.size * this.pitch * Math.max(3, 2 / aspect);
   camera.alpha = -Math.PI / 2 + (this.town ? 0.30 : 0);
-  camera.beta = this.town ? 0.73 : Math.PI / 3.5;
+  camera.beta = this.boardBeta;
   camera.radius = Math.min(camera.upperRadiusLimit,
     visibleHalf * 1.37 / (verticalTangent * Math.min(1, aspect)));
   camera.target.set(0, 0, 0);
@@ -80,7 +81,7 @@ BattleCameraRig.prototype.refitAfterResize = function () {
   // Preserve a view the player has already panned, orbited, or zoomed.
   if (camera.target.lengthSquared() < 0.001 && Math.abs(camera.radius - this.fittedRadius) < 0.01 &&
       Math.abs(camera.alpha - (-Math.PI / 2 + (this.town ? 0.30 : 0))) < 0.01 &&
-      Math.abs(camera.beta - (this.town ? 0.73 : Math.PI / 3.5)) < 0.01) this.reset();
+      Math.abs(camera.beta - this.boardBeta) < 0.01) this.reset();
 };
 
 BattleCameraRig.prototype.follow = function (unit) {
@@ -90,6 +91,7 @@ BattleCameraRig.prototype.follow = function (unit) {
     this.freeView = { alpha: camera.alpha, beta: camera.beta, radius: camera.radius,
       target: camera.target.clone() };
     camera.radius = Math.min(camera.radius, 8 * this.pitch);
+    if (this.boardBeta < 0.55) camera.beta = Math.min(camera.beta, 0.38);
   }
   if (!unit && this.freeView) {
     camera.alpha = this.freeView.alpha;
@@ -105,6 +107,7 @@ BattleCameraRig.prototype.follow = function (unit) {
 
 BattleCameraRig.prototype.update = function (deltaMs) {
   var camera = this.camera;
+  var maxHeight = this.pitch;
   if (this.action && this.action.until <= performance.now()) this.endAction();
   if (this.action) {
     var shot = this.action;
@@ -121,6 +124,7 @@ BattleCameraRig.prototype.update = function (deltaMs) {
       this.refreshModes();
     } else {
       var goal = (node.model || node.body).position;
+      maxHeight = Math.max(maxHeight, goal.y);
       var amount = 1 - Math.exp(-Math.min(deltaMs, 100) / 145);
       BABYLON.Vector3.LerpToRef(camera.target, goal, amount, camera.target);
     }
@@ -128,7 +132,7 @@ BattleCameraRig.prototype.update = function (deltaMs) {
   var half = this.size * this.pitch / 2;
   camera.target.x = Math.max(-half, Math.min(half, camera.target.x));
   camera.target.z = Math.max(-half, Math.min(half, camera.target.z));
-  camera.target.y = Math.max(0, Math.min(this.pitch, camera.target.y));
+  camera.target.y = Math.max(0, Math.min(maxHeight, camera.target.y));
 };
 
 BattleCameraRig.prototype.frameAction = function (attacker, destination, showImpact) {
@@ -139,8 +143,11 @@ BattleCameraRig.prototype.frameAction = function (attacker, destination, showImp
   var to = this.scene.gridToWorld(destination.gridRow, destination.gridCol);
   var roofs = this.scene._marketNodes || {};
   var hiddenRoofs = [attacker, destination].map(function (unit) {
-    return roofs['roof-' + unit.gridRow + '-' + unit.gridCol];
-  }).filter(function (roof, index, list) {
+    var floor = (this.scene._terrainGrid?.market?.floors || []).find(function (tile) {
+      return tile.row === unit.gridRow && tile.col === unit.gridCol;
+    });
+    return roofs['roof-' + (floor?.buildingId || unit.gridRow + '-' + unit.gridCol)];
+  }, this).filter(function (roof, index, list) {
     return roof && !roof.isDisposed() && roof.isEnabled() && list.indexOf(roof) === index;
   });
   hiddenRoofs.forEach(function (roof) { roof.setEnabled(false); });
@@ -155,7 +162,7 @@ BattleCameraRig.prototype.frameAction = function (attacker, destination, showImp
     roofs: hiddenRoofs,
     until: performance.now() + 2500
   };
-  shot.target.y = 0.29 * this.pitch;
+  shot.target.y += 0.29 * this.pitch;
   this.action = shot;
   this.clearInertia();
   this.skipControl.hidden = false;

@@ -4,6 +4,10 @@ Use **Stage Editor → Generate Town** for the 16 × 16 board, or **Load Market 
 
 From the repository root, run `node terrain-kit/export-kit.mjs` to generate printable STLs under `terrain-kit/exports/print` and matching OBJ files under `public/models/market`. Set `OPENSCAD_EXE` if OpenSCAD is installed outside the default location. Set `KIT_PART` to export one part. The square pitch is 50 mm and the figures are 32 mm tall.
 
+The Royal Keep furnishings include `castle-fountain`, `hall-tapestry`, `oak-chair`, and `oak-sideboard`. The tapestry exports flat with its decorative face up. Board exports list the quantities and place each piece at the same scale and location used in battle. The fountain's rippling water is a game material. The printed part has an open basin.
+
+Royal Keep curtain walls use `castle-window` for narrow arrow slits. `keep-noble-window` pairs a lower slit with two larger upper arches. Export the stage JSON for the board layout and counts, or set `KIT_PART=keep-noble-window` to generate that bay separately.
+
 To build the same map on the tabletop, download its JSON from the Stage Editor and run `node terrain-kit/export-board.mjs stage.json board.scad`. It produces an assembled OpenSCAD preview and lists the kit parts needed. Print individual pieces via `KitAssets.scad` or the exporter.
 
 For generated towns, the export preserves road and bridge rotations, uses recessed river cells, and samples the same ridge slopes as the game at 50 mm per square. The assembled preview contains the terrain geometry. The parts list counts the reusable kit pieces.
@@ -32,3 +36,11 @@ For turn order, arrange living characters from highest to lowest Speed at the st
 Open `examples/brick-house.scad` and select **house** to inspect the 3 × 2 floor plan. Its six 50 mm floor tiles hold a hall and side room split by an internal doorway. The preview shows eight staggered courses, a 30 × 35 mm doorway, and windows supported by removable lintels. The physical walls are assembled from separate bricks.
 
 Use the part selector to export a full brick, half brick, window lintel, or door lintel as an STL. The default full brick is 9.82 × 6.5 × 5 mm before its pegs. Adjust `tile_pitch`, `course_height`, `brick_depth` and `socket_clearance` independently in the Customizer, then print a few pieces to check peg fit and dry-stack stability before committing to a house. The example is an open-top physical prototype. Its bricks and structural layout are a reference for the next game integration pass.
+
+Generated towns and editor-stamped houses now export six floor tiles, masonry bays, and one lift-off roof. The bay assets show separate bricks in the correct courses and provide the placement pattern for loose pieces. Use the prototype's studded bricks and lintels for physical assembly. The game tracks damage per bay and resolves roof collapse for the entire footprint.
+
+The Royal Keep layout uses the same 50 mm pitch at 1:56. The 250 × 150 mm footprint represents 14.0 × 8.4 m. Its 120 mm curtain walls and 160 mm towers represent 6.72 m and 8.96 m respectively. The board export places stone courses, arched gates, narrow windows, towers, banner markers, and two 125 × 150 mm removable roof halves. The editor and battle use the same geometry with a stone surface texture. The assembled OpenSCAD layout is a placement guide. Print the pieces separately.
+
+The forebuilding has a separate portcullis insert and a key in its waiting room. Remove the insert when the inner gate opens or fails. The well beside the hall partition gives cover to a figure on its square while the well stands.
+
+The keep gallery uses two removable floor tiles with their walking surfaces 56 mm above the hall floor. The board export shows their placement and the paired stair markers. Use risers to support the tiles during tabletop play.

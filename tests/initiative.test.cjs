@@ -24,7 +24,7 @@ test('Haste and Ice Lance change only pending turns and network playback agrees'
       const displays = [], actions = [];
       const ui = new Proxy({ updateTurnOrder: (pending, actor) =>
         displays.push([actor.name,...pending.map(unit => unit.name)].join(',')) }, { get: (obj, key) => obj[key] || noop });
-      const scene = { clearHighlights: noop, playAttackAnimation: (_a,_t,_kind,_id,done) => done() };
+      const scene = { clearHighlights: noop, setUnitGlow: noop, highlightTiles: noop, playAttackAnimation: (_a,_t,_kind,_id,done) => done() };
       const fight = new Combat(grid, units, scene, ui, noop, noop);
       fight.buildTurnOrder();
       fight.state = remote ? COMBAT_STATE.REMOTE_TURN : COMBAT_STATE.PLAYER_TARGET;
@@ -44,7 +44,7 @@ test('Haste and Ice Lance change only pending turns and network playback agrees'
     assert.equal(remote.actions.length, 0);
     const miss = fixture(false);
     miss.fight.doAttack(miss.units[0], miss.units[2], ice, { miss:true, roll:1 });
-    assert.equal(miss.fight.pendingTurns().map(u => u.name).join(','), 'Foe,Last');
+    assert.equal(miss.fight.pendingTurns().map(u=>u.name).join(','), 'First,Foe,Last');
     const hit = fixture(false);
     hit.fight.doAttack(hit.units[0], hit.units[2], ice, { miss:false, roll:18, damage:5 });
     assert.equal(hit.displays[0], 'Caster,First,Last,Foe');

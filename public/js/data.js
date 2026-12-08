@@ -126,7 +126,7 @@ var CLASSES = {
     moveRange: 3, attackRange: 1,
     skills: [
       { id: 'slash',  name: 'Power Slash', emoji: '⚔️', type: 'physical', power: 1.3, range: 1, desc: 'A powerful melee slash.' },
-      { id: 'bash',   name: 'Shield Bash', emoji: '🛡️', type: 'physical', power: 0.7, range: 1, desc: 'Knock the enemy back.' }
+      { id: 'bash',   name: 'Shield Bash', emoji: '🛡️', type: 'physical', power: 0.7, range: 1, learnAtLevel: 5, desc: 'Knock the enemy back.' }
     ]
   },
   mage: {
@@ -139,7 +139,7 @@ var CLASSES = {
     moveRange: 2, attackRange: 3,
     skills: [
       { id: 'fireball', name: 'Fireball',  emoji: '🔥', type: 'magic', power: 1.5, range: 3, desc: 'Hurl a blazing fireball.' },
-      { id: 'icelance', name: 'Ice Lance', emoji: '❄️', type: 'magic', power: 1.2, range: 3,
+      { id: 'icelance', name: 'Ice Lance', emoji: '❄️', type: 'magic', power: 1.2, range: 3, learnAtLevel: 5,
         initiative: 'delay', desc: 'Delays a target on hit. Can also freeze an empty shallow water tile.' }
     ]
   },
@@ -154,7 +154,7 @@ var CLASSES = {
     moveRange: 3, attackRange: 4,
     skills: [
       { id: 'trueshot', name: 'True Shot',    emoji: '🏹', type: 'physical', power: 1.1, range: 4, desc: 'A pin-point accurate shot.' },
-      { id: 'volley',   name: 'Arrow Volley', emoji: '🌧️', type: 'physical', power: 0.7, range: 4, desc: 'Shower of arrows.' }
+      { id: 'volley',   name: 'Arrow Volley', emoji: '🌧️', type: 'physical', power: 0.7, range: 4, learnAtLevel: 5, desc: 'Shower of arrows.' }
     ]
   },
   healer: {
@@ -168,7 +168,7 @@ var CLASSES = {
     skills: [
       { id: 'holylight', name: 'Holy Light',   emoji: '✨', type: 'heal',    power: 1.5, range: 2, desc: 'Restore HP to an ally.', targetsAllies: true },
       { id: 'strike', name: 'Light Strike', emoji: '💫', type: 'magic', power: 1.0, range: 2, desc: 'A holy magic attack.' },
-      { id: 'haste', name: 'Haste', emoji: '⏩', type: 'initiative', range: 3, targetsAllies: true,
+      { id: 'haste', name: 'Haste', emoji: '⏩', type: 'initiative', range: 3, targetsAllies: true, learnAtLevel: 5,
         initiative: 'advance', desc: 'Move an ally with a turn left to the front of this round’s queue.' }
     ]
   },

@@ -863,7 +863,8 @@ GameUI.prototype.showCollateral = function (market, multiplayer, latest) {
   status.textContent = 'Collateral penalties · ' + labels.map(function (side) {
     return side[0] + ' −' + (losses[side[1]] || 0);
   }).join(' · ') + (market.wind ? ' · Wind toward ' +
-    ['north', 'east', 'south', 'west'][market.wind.direction] : '') + (latest ? ' · ' + latest : '');
+    ['north', 'east', 'south', 'west'][market.wind.direction] : '') +
+    (market.civilianStatus ? ' · Civilians · ' + market.civilianStatus : '') + (latest ? ' · ' + latest : '');
 };
 
 GameUI.prototype.setCanSkip = function (enabled) {
@@ -900,6 +901,11 @@ GameUI.prototype.showUnitPanel = function (unit) {
   var panel = document.getElementById('unit-panel');
   panel.classList.remove('hidden');
   this._fillUnitPanel(unit);
+  document.querySelectorAll('.party-card').forEach(function (card) {
+    card.classList.remove('party-card-current');
+  });
+  var partyCard = document.getElementById('party-card-' + unit.id);
+  if (partyCard) partyCard.classList.add('party-card-current');
   anime({ targets: panel, translateX: [-20, 0], opacity: [0.6, 1], duration: 250, easing: 'easeOutQuart' });
 };
 
@@ -953,6 +959,8 @@ GameUI.prototype._fillUnitPanel = function (unit) {
 
 GameUI.prototype.showActionMenu = function (unit) {
   var menu = document.getElementById('action-menu');
+  var move = document.getElementById('btn-move');
+  if (move) move.hidden = !!unit.hasMoved;
   var brush = document.getElementById('btn-hide-brush');
   var tile = this.game.grid.getTile(unit.gridRow, unit.gridCol);
   brush.hidden = !tile || tile.terrain !== TERRAIN.FOREST;
@@ -1001,8 +1009,11 @@ GameUI.prototype.showSkillMenu = function (unit, onSkillSelect) {
   unit.skills.forEach(function (skill) {
     var btn = document.createElement('button');
     btn.className   = 'action-btn skill-btn';
-    btn.textContent = skill.emoji + ' ' + skill.name;
-    btn.title       = skill.desc;
+    var encounter = !!skill.encounter || skill.power >= 1.8;
+    var exhausted = encounter && unit.encounterUsed;
+    btn.textContent = skill.emoji + ' ' + skill.name + (exhausted ? ' — USED' : encounter ? ' — ENCOUNTER' : '');
+    btn.title       = skill.desc + (exhausted ? ' Already used this battle.' : '');
+    btn.disabled = exhausted;
     btn.addEventListener('click', function () {
       game.ui.hideSkillMenu();
       onSkillSelect(skill);
@@ -1091,6 +1102,7 @@ GameUI.prototype._buildPartyCard = function (unit) {
     '<div class="party-card-header">' +
       iconHtml +
       '<span class="party-card-name"></span>' +
+      '<span class="party-card-status" aria-label="Unit status"></span>' +
     '</div>' +
     '<div class="hp-bar-wrap">' +
       '<div class="hp-bar-fill" id="party-hp-fill-' + unit.id + '" ' +
@@ -1100,6 +1112,14 @@ GameUI.prototype._buildPartyCard = function (unit) {
       unit.hp + ' / ' + unit.maxHp +
     '</div>';
   card.querySelector('.party-card-name').textContent = unit.name;
+  var status = card.querySelector('.party-card-status');
+  var badges = [];
+  if (typeof unit.isBloodied === 'function' && unit.isBloodied()) badges.push('B');
+  if (unit.statusEffects && unit.statusEffects.burn) badges.push('F');
+  if (unit.statusEffects && unit.statusEffects.stun) badges.push('S');
+  if (unit.encounterUsed) badges.push('E');
+  status.textContent = badges.join('');
+  status.hidden = badges.length === 0;
   return card;
 };
 
@@ -1119,6 +1139,16 @@ GameUI.prototype.updatePartyMember = function (unit) {
   } else {
     card.classList.add('party-card-dead');
   }
+  var status = card.querySelector('.party-card-status');
+  if (status) {
+    var badges = [];
+    if (typeof unit.isBloodied === 'function' && unit.isBloodied()) badges.push('B');
+    if (unit.statusEffects && unit.statusEffects.burn) badges.push('F');
+    if (unit.statusEffects && unit.statusEffects.stun) badges.push('S');
+    if (unit.encounterUsed) badges.push('E');
+    status.textContent = badges.join('');
+    status.hidden = badges.length === 0;
+  }
 };
 
 // ─── Level-up screen ─────────────────────────────────────────────────────────
@@ -1130,6 +1160,15 @@ GameUI.prototype.showLevelUpScreen = function (unit, gains, onContinue) {
   container.innerHTML = '';
   var statNames = { hp: 'Max HP', atk: 'ATK', def: 'DEF', mag: 'MAG', spd: 'SPD', res: 'RES' };
   Object.entries(gains).forEach(function (entry) {
+    if (entry[0] === 'skills') {
+      entry[1].forEach(function (skill) {
+        var skillDiv = document.createElement('div');
+        skillDiv.className = 'lvl-stat';
+        skillDiv.innerHTML = 'Learned <span class="stat-up">' + skill.emoji + ' ' + skill.name + '</span>';
+        container.appendChild(skillDiv);
+      });
+      return;
+    }
     if (entry[1] <= 0) return;
     var div = document.createElement('div');
     div.className   = 'lvl-stat';
@@ -1149,7 +1188,7 @@ GameUI.prototype.showLevelUpScreen = function (unit, gains, onContinue) {
 
 // ─── Victory / defeat screens ─────────────────────────────────────────────────
 
-GameUI.prototype.showVictoryScreen = function (stage, expGained, goldEarned, onNext, onManageParty, onMenu) {
+GameUI.prototype.showVictoryScreen = function (stage, expGained, goldEarned, onNext, onManageParty, onMenu, onShop) {
   var details = 'Stage ' + stage + ' cleared!';
   if (expGained !== null && expGained !== undefined) {
     details += '<br>✨ EXP gained: <b style="color:var(--gold)">' + expGained + '</b>';
@@ -1168,6 +1207,9 @@ GameUI.prototype.showVictoryScreen = function (stage, expGained, goldEarned, onN
   document.getElementById('btn-title-victory').onclick    = onMenu         || null;
 
   var manageBtn = document.getElementById('btn-manage-party');
+  var shopBtn = document.getElementById('btn-supply-shop');
+  shopBtn.classList.toggle('hidden', !onShop);
+  shopBtn.onclick = onShop || null;
   if (manageBtn) {
     manageBtn.classList.toggle('hidden', !onManageParty);
   }
@@ -1441,6 +1483,7 @@ GameUI.prototype.showLoadingScreen = function (text, onShown) {
   if (!el) return;
   var msg = el.querySelector('.loading-message');
   if (msg && text) msg.textContent = text;
+  this.setLoadingProgress(0, 1, 'Preparing game assets...');
   el.classList.remove('hidden');
   anime({
     targets: el,
@@ -1448,6 +1491,21 @@ GameUI.prototype.showLoadingScreen = function (text, onShown) {
     duration: 150,
     complete: function () { if (onShown) onShown(); }
   });
+};
+
+GameUI.prototype.setLoadingProgress = function (loaded, total, status) {
+  var safeTotal = Math.max(1, total || 1);
+  var percent = Math.min(100, Math.max(0, Math.round((loaded / safeTotal) * 100)));
+  var bar = document.getElementById('progress-bar');
+  var percentText = document.getElementById('progress-percentage');
+  var countText = document.getElementById('progress-count');
+  var statusText = document.getElementById('loading-status');
+  var currentFile = document.getElementById('loading-current-file');
+  if (bar) bar.style.width = percent + '%';
+  if (percentText) percentText.textContent = percent + '%';
+  if (countText) countText.textContent = '(' + loaded + '/' + safeTotal + ')';
+  if (statusText) statusText.textContent = status || 'Loading game assets...';
+  if (currentFile) currentFile.textContent = loaded < safeTotal ? 'Preparing next asset...' : 'Assets ready.';
 };
 
 GameUI.prototype.hideLoadingScreen = function (callback) {

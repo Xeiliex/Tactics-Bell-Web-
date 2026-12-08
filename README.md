@@ -105,7 +105,7 @@ Unit-test follow-up: exercise drag thresholds and cancellation, Follow fallback 
 
 Rooms use OpenSCAD tables and benches with wood-grain materials. The Market Road hall and workshop have a supply chest with one potion each. Visit either chest square and take the potion as an action. On a later turn, throw it at any visible square within three orthogonal squares, including your own.
 
-The splash restores up to 6 HP to living units on the impact square and its four orthogonal neighbors, including enemies. A solid wall can block the splash. Cancel targeting to keep the potion. Inventory in this playtest belongs to the unit for the current battle. Equipment, trading, and campaign inventory saves are follow-up work.
+The splash restores up to 6 HP to living units on the impact square and its four orthogonal neighbors, including enemies. A solid wall can block the splash. Cancel targeting to keep the potion. Items belong to the character who carries them. Between main-game battles, Luna sells potions and lockpick kits and the party can transfer items through its shared stash. Continue checkpoints store each character’s items, the stash, gold, and shop stock.
 
 Acceptance flow: hide roofs in Market Road, walk into the hall, take the potion, and confirm the vial disappears and the unit has one potion. On the next turn, aim at an empty square beside two wounded units. Confirm both heal, the potion is consumed exactly once, and a nearby unit behind a solid wall is unaffected. Repeat in tabletop using the same chest and splash squares.
 
@@ -125,23 +125,134 @@ Use Hillside House as the hand-authored reference and Market Road as the compati
 | --- | --- | --- |
 | 1 | Stage data and validation | Share the same seed, tile map, area membership, passages, doors, items, and spawn data between the editor, battle, and exporter. Reject overlapping areas and unusable or duplicate passage landings. Add round-trip and reachability checks before generating larger maps. |
 | 2 | Outdoor terrain and roads | Implemented in **Generate Town**. A seed produces a ridge and river valley, four connected road exits, one bridge, roadside lots, and a market junction. Tests check that road ports match, both banks are reachable, and every front door opens directly onto the road. |
-| 3 | Houses and room layouts | Next. Generate footprints, connected rooms, floor links, furniture and rear exits. Keep landings and door approaches clear. Verify a playable route from the street to each generated floor. |
+| 3 | Houses and room layouts | A building catalog drives footprint sizes and room names. Seeded towns include a furnished 3 × 2 masonry house with a street-facing door and a rear exit. Hillside House and Royal Keep provide playable multilevel examples. Next, stamp connected upper floors from the catalog and verify stairs, movement, sight lines and tabletop export on the same seed. |
 | 4 | Cave topology | Generate irregular chambers and bends with reachable entrances and encounter positions. Place gates, usable loot and keys. Verify that required keys are reachable before their own gates and that there is a valid route to each encounter. |
 | 5 | Rendering and camera | Improve cave lighting and rock variation, then add floor isolation and camera transitions. Revisit Follow and Action Cam through stairs, narrow cave bends, and destructible doorways using the camera acceptance list. |
 | 6 | Tabletop parity | Export labeled floor sections, paired passage markers and a parts list. Play the same seed digitally and on the physical table to compare routes, lock actions, cover and damage. |
 
 Unit tests start with occupancy and passage rules, lock resolution and replay, deterministic layout, and generated map reachability. Acceptance starts with the Hillside route from the street to the cellar key and cave gate, then adds an upper-floor and attic round trip, a Fireball breach with collateral, and a physical build from the same scenario JSON.
 
-### World and character roadmap
+### Tech demo and story roadmap
+
+#### Bellmarch district
+
+Choose **Explore Bellmarch** for a preset party or **Story Mode** to arrive with your own. The 48 × 48 district includes a market, watch station, archive, two river crossings, and the estate. Select a party member to split off, or use **Whole party** to issue another group order. Click a square or select a named destination and choose **Move**. Open roofs when entering rooms.
+
+Bellmarch runs on a 48-minute day. Use the wait menu to reach an appointment. Luna trades in the square from 08:00 to 17:00 while she is present. For **A Dusk Audience**, talk to her at the market, visit Keeper Vex in the archive, and follow the journal to the estate gate between 18:00 and 20:00. Required meetings recur. The gate permits exit after closing. The bell tower, roof spires, terrace and upper gallery are part of the digital estate.
+
+The Market disturbance starts a local fight on the district terrain. Only members in the encounter area take part. Civilians evacuate or wait for an escort, and deaths, injuries, damaged structures, and used loot carry forward. **Save journey** stores district progress alongside party inventory and vendor stock. **Stage Editor → Load Bellmarch → NPCs and quest graph** opens the schedule, map location, and quest editors. Export through **File → Download JSON** or import the district there for another test.
+
+The demo starts with one playable district and a connected dungeon. The full story can grow into a large overworld by loading regions and local maps as the party travels. Each town, dungeon and entrance has a stable ID so revisits restore the same place and its changes.
+
+#### Story premise
+
+In Story Mode, a young woman happens upon an enchanted Bell in Aressia. She and a cast of companions explore the world to learn where the Bells came from and why they are scattered across it. Ringing one can unleash cataclysmic magic, summon creatures, alter time, teleport people, or produce other effects. The discovery draws her into a struggle over artifacts that people are willing to destroy entire nations to control.
+
+Aressia is the main continent. Competing empires, kingdoms, tribes, fiefdoms, and republics share it. Their rivalries shape the places and people the party encounters. Keep the protagonist and her companions central as the player explores towns, dungeons, and the wider world.
+
+#### Dialogue System
+
+The game features a hybrid dialogue system combining story cutscenes, NPC conversations, and in-battle banter:
+
+- **Story Cutscenes** (`story.js`): 4-chapter campaign with opening/closing dialogue
+- **NPC Dialogue** (`world-npc.js`): Branching conversation trees with NPCs in towns and hubs
+- **Combat Banter** (`story.js` battleEvents): In-battle dialogue triggered by turn, enemy HP, weapon triangle, or terrain
+- **Speech Bubbles** (`scene.js`): In-world character dialogue during battles with auto-positioning
+
+For detailed documentation, see [`DIALOGUE_SYSTEM_IMPLEMENTATION.md`](./DIALOGUE_SYSTEM_IMPLEMENTATION.md).
 
 | Order | Workstream | Acceptance |
 | --- | --- | --- |
-| 1 | House-sized footprints and masonry | Start with a 3 × 2 house with a hall and side room, then add larger footprints and connected stories. Use the loose-brick OpenSCAD prototype to prove peg fit, lintels and removable wall sections. In game, retain individual brick geometry and use stable support IDs so a breach updates sight and movement and transfers load to adjacent supports. |
+| 1 | Three-dimensional positions | **In progress.** Flat maps resolve to Z = 0. Hillside tiles use integer XYZ coordinates and separate occupancy per level, and its playtest movement menu resolves destinations by XYZ over the existing stair and ladder links. Its saved floors still render side by side. Next assign persistent map IDs, build stacked rendering and selection, and verify XYZ through the tabletop export and battle replay. |
+| 2 | Rooftop combat | **Two encounters playable.** Rooftop Drill covers the street ladder, ranged sight and a deterministic six-HP fall on collapse. Roof Gap Drill adds a two-movement jump between independently supported roofs. Both tabletop exporters place the removable decks above the houses. Parapet cover, generalized stacked buildings, and a physical tabletop playthrough remain. |
+| 3 | Persistent overworld | Bellmarch now supports town exploration, interiors, a timed estate quest and district checkpoints. Next, connect it to the overworld and local dungeon using paired entrances and stable return landings. |
+| 4 | Character creation and inventories | Personal items persist between main-game stages and in Continue checkpoints. The supply screen supports transfers through the party stash. Next, attach equipment to its owner, apply encumbrance, and extend the class catalog and starting loadouts. |
+| 5 | Marketplace, loot and furnishing | Luna sells potions and lockpick kits between battles and in Bellmarch when she is at her stall. Next add selling and expand the item catalog. |
+| 6 | Civilian encounters | Bellmarch has four named routines, NPC and quest authoring, and a local encounter that preserves civilian outcomes. Royal Keep retains its escort drill. Next, extend encounter and quest variations and connect their consequences to other districts. |
+| 7 | Battle multiplayer | Keep multiplayer battle-only. Replicate the scenario, roster and battle actions, including vertical movement, ranged sight and collapse. Check that both clients and replay reach the same final state. Campaign travel, trading and shared party storage belong to Story Mode. |
+| 8 | Bell systems | Schedule the Bell systems after the demo loop works. Start with one ringable Bell. Define its trigger and consequence in battle and story state, then record the same result on the tabletop. Extend the system to cataclysmic magic, summoning, time control, and teleportation. |
+
+Demo acceptance starts with creating a character, buying supplies, and walking from the market into the connected dungeon. Recover an item, assign it to a character or the shared stash, and return to town. In a separate battle, climb a roof, fire into the street and watch a damaged structure change a route. Verify the battle in multiplayer and run the rooftop encounter with the matching tabletop pieces.
+
+Reuse the current character wizard, battle inventory, lock and loot rules, paired passage data, and battle multiplayer. The wizard and class catalog share one milestone. Campaign stash, equipment weight and vendor stock share the item catalog. The generated layouts and persistent overworld share map and entrance IDs. Existing procedural character clips and Blender-authored clips share the battle animation cues.
+
+Prototype the large overworld with one region transition and measure load time and memory before setting a world size. Keep collapse outcomes and falls deterministic across clients and the tabletop. Individual brick debris can run locally after the outcome is decided. Test one shoulder-pinned cape before pursuing live cloth for multiple garments. Define the Bell triggers and consequences before estimating that milestone.
+
+#### Feasibility results
+
+| Check | Measured result | Demo decision |
+| --- | --- | --- |
+| Region data and persistence | On local Node.js, 256 seeded 16 × 16 towns took 2.69 ms at p95 to generate and serialize, and 0.75 ms at p95 to parse and rebuild. A synthetic directory of 16,384 region IDs and seeds used about 2.0 MiB of JS heap. Nine hydrated grids added about 0.38 MiB. A test transition into Hillside and back restored a damaged town feature from an in-memory snapshot. | Use a lightweight region directory and load detailed maps on demand. Persistent travel and disk saves still need implementation. |
+| Browser scene changes | The local Babylon/WebGL test switched between Town 24 and Hillside at 800 × 600. The first town submitted its first frame with kit assets ready after 12.27 s. Four subsequent switches took 1.30–1.74 s. The town rendered 781 meshes. These are terrain and kit measurements and omit character loading. | Preload the demo's connected scenes and profile model reuse and shader preparation before increasing visual region size. |
+| Cape cloth | Blender 5.3 simulated one 1,395-vertex shoulder-pinned cape against a torso collider with self-collision and gusting wind. Over 120 frames the median step was 339 ms, p95 was 424 ms, and the pins stayed in place. | Use Blender for offline garment authoring and skeletal secondary motion for the demo. Live cloth needs its own browser solver and rig benchmark. |
+| Destruction replay | Replayed 384 serialized Fireball actions across 32 seeded towns through the combat receiver. Both sides agreed on support HP, ignition, collateral and the single roof collapse in each town without a replay-side reroll. | Use the existing model for demo collapse. Add deterministic rooftop falls and validate them in a two-client battle and on the tabletop. |
+
+**Renderer follow-up.** The editor and battle share kit geometry and materials within each Babylon scene. Town 24 went from 203 model imports to 21, and revisiting either benchmark map in the same scene required zero imports. In the warm-browser comparison, returning to Town 24 dropped from 0.61–0.72 s to 0.30–0.38 s.
+
+In a six-run local WebGL profile, Town 24 assembled the terrain in 87–111 ms and finished loading and parsing the last kit model in 238–329 ms. It submitted the first terrain-and-kit frame in 467–599 ms from board build start. The remaining interval after model loading includes scene readiness and first draw. Synchronous shader submission took at most 3.3 ms in those runs, which leaves asynchronous GPU compilation unmeasured. The earlier 12 s first-use result did not recur.
+
+The **Graphics · Low** title setting now applies 512 px filtered shadows and skips the terrain noise and glow pass. High keeps the detailed effects. The profile observed 15 shader submissions on Low and 19 on High with the same kit geometry. First-frame timings overlapped. When connected demo travel is implemented, prioritize reusing the Babylon scene and preparing the next known destination's kit assets. Gate any broader startup preload on a repeatable cold-start profile.
+
+#### Rooftop Drill playtest
+
+Open **Stage Editor → Load Rooftop Drill → Test Scenario**. Under **Move current unit**, choose **Roof deck · XYZ (3, 5, 1) · Street ladder**. Use **Attack** to target the Mage across the street. The two teams can shoot across levels when the shot clears the wall. The deck blocks a shot between the roof and a room directly below it.
+
+The drill starts with a roof close to its support limit so a Fireball can trigger the collapse during the encounter. An occupant lands on the open square beneath the roof or an adjacent accessible square if it is occupied and loses 6 HP. A unit with no clear landing square is defeated. Remove the deck and both ladder markers when the roof falls. The printed board assembly puts the deck above the house. The editor keeps the deck tiles separate for editing.
+
+Use **Load Roof Gap Drill → Test Scenario** to start at the edge of the first roof. Select **East roof · XYZ (7, 5, 1) · jump gap (2 movement)**. A jump crosses one empty tile between roofs on the same level and needs a clear landing and two movement points. A collapsed deck stops being a valid landing. On the tabletop, use the same distance and remove only the deck whose supports failed.
+
+#### Checked structural damage
+
+Extend environmental damage so arrows, Fireballs, floods, and meteors all resolve an explicit structural check before changing the HP of the affected pieces. Give each source a chance and damage profile suited to the material and part it hits. Arrows can wear down vulnerable components. Fireballs and meteors can damage several parts on a hit or scatter, and floods can undermine supports over time.
+
+Feed the checked damage into the existing support and collapse rules. Record the roll, modifiers, and affected parts so a replay, the other multiplayer client, and the tabletop can resolve the same state. Acceptance includes an arrow that leaves a wall standing after a failed check, a missed Fireball that damages property after a successful check, and a flood or meteor that removes enough support to collapse a building. Check values and material modifiers are still open.
+
+#### Royal Keep and Campaign Builder
+
+Open **Stage Editor → Load Royal Keep → Test Scenario** to see the bannered towers, courtyard and five-room keep. **Hide roofs** opens the view of the ground floor. The kitchen leads through to the pantry, and the great chamber leads to the chapel. Narrow lower arrow slits offer stronger cover than ordinary windows. A paired arched window bay lights the high-status side above them. The surrounding fortifications and interior partitions come with the Royal Keep template.
+
+When the fight begins, the gardener heads toward the service gate while the cook waits for an escort. End a round beside the cook to guide them toward the exit. The battle HUD tracks civilians who reach safety and casualties. A casualty incurs five collateral points for the side responsible.
+
+Buildings use a 1:56 reference scale. A 50 mm kit square represents 2.80 m, and a 32 mm standing figure represents 1.79 m. A 3 × 2 house represents 8.4 × 5.6 m. The 5 × 3 keep represents 14.0 × 8.4 m. Its walls rise 7.17 m to the roof deck, the curtain walls reach 6.72 m at the crenellations, and the corner towers reach 8.96 m before the banners. Existing 3 × 2 keep layouts keep their compact floor plans.
+
+The editor and battle share the castle’s stone material. The walls use darker mortar in the recessed joints and a normal map for fine detail as the light hits each course.
+
+The keep also uses normal-mapped flagstones and meadow, courtyard lawns with grass tufts, two animated fountains, warm brazier light, tapestries, oak chairs and sideboards. The fixtures share placement data between the editor, battle and OpenSCAD board export. Follow Cam uses a steeper view around the keep walls. The visual reference is the readable overhead composition and local lighting in Neverwinter Nights: Enhanced Edition. [Beamdog's lighting and tileset notes](https://www.beamdog.com/news/patch-819315-neverwinter-nights-enhanced-edition/)
+
+##### Building definitions
+
+| Type | Footprint | Levels and rooms |
+| --- | --- | --- |
+| Brick cottage | 1 × 1 | Main room on the ground floor |
+| Masonry house | 3 × 2 | Hall and side room at ground level. Landing and bedroom upstairs at 50 mm (2.80 m) via stairs. |
+| Royal keep | 5 × 3 | Great hall, great chamber, kitchen, pantry and chapel at ground level. Raised gallery at 56 mm (3.14 m) via stairs. |
+
+`BUILDING_TYPES` in `public/js/marketTerrain.js` supplies footprint and level data. Generated house lots currently use the ground-floor plan. Use Hillside House to play through an upstairs, cellar and attic, and Royal Keep to try the raised gallery.
+
+##### Historical references
+
+- Rochester's elevated forebuilding led through a waiting room to a portcullis, and a well shaft ran through the spine wall of the keep. Rochester's upper windows were larger and more ornate. The Royal Keep adapts these details with a screened entrance, spine-wall well and paired upper arches. [English Heritage on Rochester Castle](https://www.english-heritage.org.uk/visit/places/rochester-castle/history/description/)
+- Dover's Great Tower used a deliberately long approach and paired halls and chambers. Its approach informs the change in direction between the courtyard and the keep. [English Heritage on Dover Castle](https://www.english-heritage.org.uk/visit/places/dover-castle/history-and-stories/becket-henry-dover-castle/)
+- Castle Rising combines an attached stair and antechamber with a great hall, chamber, chapel and distinct service rooms. It provides the reference for giving the next playable floor a purpose and its own circulation. Its roughly 24 × 21 m footprint is larger than this compact Royal Keep. [Historic England listing for Castle Rising](https://historicengland.org.uk/listing/the-list/list-entry/1077599)
+
+In the current playtest, follow the paved turn through the forebuilding's outer arch and take the keep gate key from the waiting room chest. Use it at the inner portcullis to enter the hall. The well gives cover while it stands. From the great hall, use **Hide roofs** and follow **Gallery stair** to the two-square gallery 3.14 m above the hall floor. The stage editor keeps the landing tiles separate for painting and the battle stacks them over the hall. A complete raised hall with chapel and service rooms remains follow-up work.
+
+Choose **Units**, select a placed character, and add an **Opening speech** line of up to 160 characters. Lines appear above their speakers in placement order when the battle scene is ready. They follow the camera and advance automatically while the battle remains playable. The Royal Keep includes a sample exchange about the Bell.
+
+To author a campaign, open **Scenario settings → Campaign** and choose **Add Current Stage**. Load or build another map and add it the same way. Select a source and destination, choose **Add Route**, then choose the starting stage and **Save Campaign**. **Edit Stage** reopens a saved map. Use **Update Campaign Stage** after editing it. **Play Campaign** starts the campaign and offers the linked destinations after a victory. Campaigns are stored in this browser. Each stage uses its authored roster and state.
+
+### World and character roadmap
+
+Develop these workstreams alongside the tech demo milestones. Their acceptance checks apply when the relevant feature enters the demo.
+
+| Order | Workstream | Acceptance |
+| --- | --- | --- |
+| 1 | Masonry kit and print fit | The 3 × 2 house is playable with individual brick geometry in each wall bay and a shared roof supported by the walls and partition. Validate physical peg fit with an intact bay, a door bay and the removable roof. Layout generation belongs to the procedural stage roadmap. |
 | 2 | Pastures and fields | Add fenced lots and gates, crop rows, a pasture water source, and cattle, sheep, or chickens on short paths. Check that animals avoid walls and water, respond to nearby fights and fire, and leave a usable route through the lot. |
 | 3 | Sky and stealth | Add a skybox with day, dusk, night and dawn. Drive lighting from a saved stage clock with fixed turn boundaries in combat. Test that darkness helps concealment, torches reveal nearby characters, and both clients agree on detection. |
 | 4 | Weight and equipment | Model body mass, carried mass, armor and boots as data. Start with load bands for movement and noise, then use the same total load for weak ice, vaults and fords. Surface the penalty and the weight breakdown in character creation and inventory. |
 | 5 | Textures, animation and outfits | Retarget idle, walk, sprint, vault, ford, lockpick, throw, hit and fall to a common rig. Give spells a cast pose, release cue and impact effect, then verify the same timing in preview, local play and replay. Author earthy cloth, leather, skin and metal materials on the same UV convention. |
-| 6 | Extensible classes and garment motion | Load classes from a validated catalog with progression, stats, skills, gear restrictions and animation references. Migrate existing class IDs and prove a new class appears in creation, stage editing and saved battles. First animate capes, hems, hair and straps with secondary bones, then profile a pinned cloth cape before committing to runtime garment simulation. |
+| 6 | Garment motion | Use secondary bones for capes, hems, hair and straps. Profile a pinned cape before choosing live cloth. Class data, ID migration and acceptance in character creation, stage editing and saved battles belong to the character creation milestone. |
 
 Start the wardrobe with padded militia coats, a waxed scout cloak over linen, an embroidered healer’s tabard, a layered hedge-mage robe, and a leather work apron with a waist pouch. Split them into swappable base layers and accessories so silhouettes stay distinct and the same body rig can support multiple costumes. Use skinned bones and corrective shapes for bodies, with secondary motion where a part needs it.
 
@@ -169,7 +280,7 @@ Choose **Stage Editor → Load Market Road → Test Scenario**. The template inc
 
 Choose **Generate Town** with seed `24` for a 16 × 16 river town, then try seed `25` to compare the river, ridges, roads, and lots. Both start the teams on opposite sides of the river. In **Test Scenario**, advance along the road to cross the bridge, enter a roadside building, or try a ford where a single water square separates two clear banks. The editor saves the seed along with the complete board, including any edits. **Download JSON** supplies the same layout to the tabletop exporter.
 
-The bundled skinned character models use procedural walk, cast, strike and recoil clips and are sized to a 32 mm standing figure on the kit's 50 mm square. Generated lots currently use single-room footprints, with some rear doors and fenced yards. Hillside House remains the reference for multi-room layouts.
+The bundled skinned character models use procedural walk, cast, strike and recoil clips and are sized to a 32 mm standing figure on the kit's 50 mm square. In a generated town, choose **Hide roofs** to see the two furnished rooms of the masonry house. In the editor, **Buildings** offers either a **House · 3 × 2** or a **Cottage · 1 × 1**. For the house, give the center square of the front row and leave a clear approach for each exterior door.
 
 - Procedurally generated battle stages (terrain clusters: grass, forest, water, mountain, lava, crystal)
 - **3D terrain models** — handcrafted OBJ tiles bundled in `public/models/terrain/` replace

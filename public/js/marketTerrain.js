@@ -197,6 +197,16 @@ function createSeededTown(seed, biome) {
     });
   });
 
+  candidates.west.sort(function (a, b) { return a.priority - b.priority; });
+  candidates.west.some(function (lot) {
+    var house = stampTownHouse(market, size, lot.row, lot.col, lot.direction, buildable,
+      { backDoor: true });
+    if (!house) return false;
+    market.floors.filter(function (floor) { return floor.buildingId === house.id; })
+      .forEach(function (floor) { grid.getTile(floor.row, floor.col).terrain = TERRAIN.DIRT_PATH; });
+    return true;
+  });
+
   ['west', 'east'].forEach(function (bank) {
     var placed = 0;
     candidates[bank].sort(function (a, b) { return a.priority - b.priority; }).some(function (lot) {
@@ -218,6 +228,10 @@ function createSeededTown(seed, biome) {
 
   grid.playerSpawns = [2, 1, 0].map(function (col) { return { row: westRow, col: col }; });
   grid.enemySpawns = [last - 1, last - 2, last].map(function (col) { return { row: bridgeRow, col: col }; });
+  market.civilians = market.features.filter(feature => feature.kind === 'stall').map((stall, index) => ({
+    id: stall.id + '-vendor', name: index === 0 ? 'Luna' : 'Market vendor',
+    row: stall.row, col: stall.col, refuge: [westRow, index === 0 ? 3 : 4],
+  }));
   attachMarketTerrain(grid, market);
   return grid;
 }
@@ -232,6 +246,112 @@ function marketRoadPiece(ports) {
     }
   }
   throw new Error('A road tile needs at least one connection.');
+}
+
+// The anchor is the center square of the road-facing row. The plan uses the
+// same three-by-two footprint and partition as the tabletop house.
+// Width and depth are in 50 mm tabletop cells. Heights are floor elevations in mm.
+const BUILDING_TYPES = {
+  cottage: { name: 'Brick cottage', width: 1, depth: 1, levels: [
+    { id: 'ground', heightMm: 0, rooms: ['Main room'] },
+  ] },
+  house: { name: 'Masonry house', width: 3, depth: 2, levels: [
+    { id: 'ground', heightMm: 0, rooms: ['Hall', 'Side room'] },
+    { id: 'upper', heightMm: 50, access: 'stairs', rooms: ['Landing', 'Bedroom'] },
+  ] },
+  keep: { name: 'Royal keep', width: 5, depth: 3, levels: [
+    { id: 'ground', heightMm: 0, rooms: ['Great hall', 'Great chamber', 'Chapel', 'Kitchen', 'Pantry'] },
+    { id: 'gallery', heightMm: 56, access: 'stairs', rooms: ['Raised gallery'] },
+  ] },
+};
+
+function stampTownHouse(market, size, row, col, facing, isWalkable, options = {}) {
+  if (!Number.isInteger(row) || !Number.isInteger(col)) return null;
+  var typeId = options.royalKeep ? 'keep' : 'house';
+  var definition = BUILDING_TYPES[typeId];
+  var halfWidth = (definition.width - 1) / 2;
+  var depthCount = definition.depth;
+  var roadSquares = new Set(market.roads.map(function (p) { return p.row + ',' + p.col; }));
+  var occupied = new Set((market.floors || []).map(function (p) { return p.row + ',' + p.col; }));
+  market.features.forEach(function (feature) {
+    occupied.add(feature.row + ',' + feature.col);
+    var side = MARKET_DIRECTIONS[feature.direction];
+    if (side) occupied.add((feature.row + side[0]) + ',' + (feature.col + side[1]));
+  });
+  function walkable(r, c) { return r >= 0 && c >= 0 && r < size && c < size && isWalkable(r, c); }
+  function clear(r, c) { return walkable(r, c) && !roadSquares.has(r + ',' + c) && !occupied.has(r + ',' + c); }
+  var directions = facing === null ? [0, 1, 2, 3].sort(function (a, b) {
+    function distance(direction) {
+      var [dr, dc] = MARKET_DIRECTIONS[direction];
+      return Math.min(...market.roads.map(function (road) {
+        return Math.abs(row + dr - road.row) + Math.abs(col + dc - road.col);
+      }));
+    }
+    return distance(a) - distance(b);
+  }) : [facing];
+
+  for (var direction of directions) {
+    if (!MARKET_DIRECTIONS[direction]) continue;
+    var [dr, dc] = MARKET_DIRECTIONS[direction];
+    if (!walkable(row + dr, col + dc) || occupied.has((row + dr) + ',' + (col + dc))) continue;
+    if (options.backDoor && (!walkable(row - depthCount * dr, col - depthCount * dc) ||
+        occupied.has((row - depthCount * dr) + ',' + (col - depthCount * dc)))) continue;
+    var cells = [];
+    for (var depth = 0; depth < depthCount; depth++) {
+      for (var across = -halfWidth; across <= halfWidth; across++) {
+        cells.push({ row: row - depth * dr - across * dc, col: col - depth * dc + across * dr,
+          depth: depth, across: across });
+      }
+    }
+    if (!cells.every(function (p) {
+      return clear(p.row, p.col) && (!options.isBuildable || options.isBuildable(p.row, p.col));
+    })) continue;
+
+    var id = 'house-' + row + '-' + col;
+    var centerOffset = (depthCount - 1) / 2;
+    var building = { id: id, typeId: typeId, row: row - dr * centerOffset, col: col - dc * centerOffset, direction: direction,
+      entrance: { row: row, col: col, direction: direction } };
+    if (options.royalKeep) Object.assign(building, { style: 'royal-keep', width: halfWidth * 2 + 1, depth: depthCount });
+    (market.buildings ||= []).push(building);
+    var bySquare = new Map(cells.map(function (p) { return [p.row + ',' + p.col, p]; }));
+    (market.floors ||= []).push(...cells.map(function (cell) {
+      return { row: cell.row, col: cell.col, roof: false, buildingId: id,
+        room: definition.levels[0].rooms[cell.across > 0 ? 1 : 0],
+        furnished: (cell.across === -1 && cell.depth === 1) || (cell.across === 1 && cell.depth === 1),
+        ...(cell.across === 0 && cell.depth === 0 ? { doorDirection: direction } : {}) };
+    }));
+    if (typeId === 'house') {
+      var sideRoom = cells.find(cell => cell.depth === 1 && cell.across === 1);
+      (market.furnishings ||= []).push({
+        asset: 'oak-sideboard', row: sideRoom.row, col: sideRoom.col, yMm: 14,
+      });
+    }
+    cells.forEach(function (cell) {
+      MARKET_DIRECTIONS.forEach(function ([rr, cc], edge) {
+        var other = bySquare.get((cell.row + rr) + ',' + (cell.col + cc));
+        if (other && !(cell.across === 0 && other.across === 1)) return;
+        var front = edge === direction && cell.depth === 0 && cell.across === 0;
+        var rear = edge === (direction + 2) % 4 && cell.depth === depthCount - 1 && cell.across === 0 && options.backDoor;
+        var partitionDoor = other && cell.depth === 0;
+        var window = !other && cell.depth === depthCount - 1 && cell.across !== 0;
+        var kind = front || rear || partitionDoor ? 'door' : window ? 'window' : 'wall';
+        market.features.push({ id: id + '-' + cell.row + '-' + cell.col + '-' + edge,
+          buildingId: id, row: cell.row, col: cell.col, direction: edge, kind: kind,
+          material: options.royalKeep ? 'stone' : 'masonry',
+          hp: (kind === 'wall' ? 2 : 1) * (options.royalKeep ? 2 : 1), marked: !other,
+          ...(options.royalKeep ? { style: 'castle' } : {}) });
+      });
+    });
+    if (options.fence) {
+      var fenceRow = row + dr + dc, fenceCol = col + dc - dr;
+      if (clear(fenceRow, fenceCol) && clear(fenceRow + dc, fenceCol - dr)) {
+        market.features.push({ id: 'fence-' + row + '-' + col, row: fenceRow, col: fenceCol,
+          direction: (direction + 1) % 4, kind: 'fence', hp: 1 });
+      }
+    }
+    return building;
+  }
+  return null;
 }
 
 function stampTownBuilding(market, size, row, col, doorDirection=null, isWalkable=() => true, options={}) {
@@ -260,7 +380,7 @@ function stampTownBuilding(market, size, row, col, doorDirection=null, isWalkabl
         return offset && feature.row + offset[0] === row && feature.col + offset[1] === col;
       })) return false;
   if (!market.floors) market.floors = [];
-  market.floors.push({ row: row, col: col, material: 'brick', doorDirection: doorDirection });
+  market.floors.push({ row: row, col: col, typeId: 'cottage', material: 'brick', doorDirection: doorDirection });
   ['window', options.backDoor ? 'door' : 'wall', 'wall', 'door'].forEach(function (kind, index) {
     var direction = (doorDirection + index + 1) % 4;
     market.features.push({ id: 'brick-' + row + '-' + col + '-' + direction,
@@ -294,6 +414,15 @@ function stampTownBuilding(market, size, row, col, doorDirection=null, isWalkabl
   return true;
 }
 
+// Offsets convert the side-by-side board layout to a shared stage position.
+// Keep the old Hillside save layout valid by applying these when offsets are absent.
+var HILLSIDE_AREA_OFFSETS = new Map([
+  ['Cellar', [-4, 2, -1]],
+  ['Upper floor', [-5, -2, 1]],
+  ['Attic', [-3, -5, 2]],
+  ['Cave', [0, 0, -1]]
+]);
+
 function createHillsideGrid() {
   var grid = new Grid(12);
   var market = { roads: [], floors: [], features: [], loot: [], areas: [], links: [], losses: {} };
@@ -308,7 +437,8 @@ function createHillsideGrid() {
     ['Attic', [[7,8],[7,9],[8,9]], TERRAIN.GRASS],
     ['Cave', [[7,1],[8,1],[8,2],[8,3],[9,3],[9,4],[9,5],[10,4],[10,5]], TERRAIN.STONE_FLOOR]
   ].forEach(function ([name, cells, terrain]) {
-    market.areas.push({ name: name, cells: cells });
+    market.areas.push({ name: name, cells: cells,
+      offset: (HILLSIDE_AREA_OFFSETS.get(name) || [0, 0, 0]).slice() });
     cells.forEach(function ([r, c]) {
       if (!grid.tiles[r]) grid.tiles[r] = [];
       grid.tiles[r][c] = new Tile(r, c, terrain);
@@ -387,6 +517,178 @@ function createHillsideGrid() {
   return grid;
 }
 
+function createRooftopGrid(includeGap = false) {
+  var grid = new Grid(10);
+  var ground = [], deck = [], farDeck = [];
+  for (var row = 0; row < grid.size; row++) {
+    grid.tiles[row] = [];
+    for (var col = 0; col < grid.size; col++) {
+      var onDeck = row >= 8 && col >= 3 && col <= 5;
+      var onFarDeck = includeGap && row >= 8 && col >= 7;
+      grid.tiles[row][col] = new Tile(row, col, onDeck || onFarDeck ? TERRAIN.STONE_FLOOR :
+        row < 8 ? TERRAIN.GRASS : TERRAIN.VOID);
+      if (onDeck) deck.push([row, col]);
+      else if (onFarDeck) farDeck.push([row, col]);
+      else if (row < 8) ground.push([row, col]);
+    }
+  }
+  var market = { roads: [], floors: [], features: [], loot: [], losses: {},
+    areas: [{ name: 'Street', cells: ground }, { name: 'Roof deck', cells: deck, offset: [0, -4, 1] }],
+    links: [{ name: 'Street ladder', kind: 'ladder', ends: [[6,3],[9,3]] }] };
+  for (var c = 0; c < grid.size; c++) {
+    grid.getTile(6, c).terrain = TERRAIN.COBBLESTONE_ROAD;
+    market.roads.push({ row: 6, col: c, layout: 'straight', rotation: 1 });
+  }
+  var house = stampTownHouse(market, grid.size, 5, 4, 2, function (r, c) {
+    return grid.getTile(r, c).terrain.passable;
+  });
+  house.roofCells = deck;
+  // The drill starts with a roof that is already close to its load limit.
+  var supports = market.features.filter(function (feature) { return feature.buildingId === house.id; });
+  house.roofLoad = supports.reduce(function (capacity, feature) {
+    return capacity + feature.hp * (feature.kind === 'wall' ? 2 : 1);
+  }, 0) - 1;
+  if (includeGap) {
+    market.areas.push({ name: 'East roof', cells: farDeck, offset: [0, -4, 1] });
+    market.links.push({ name: 'East ladder', kind: 'ladder', ends: [[6,9],[9,9]] });
+    stampTownHouse(market, grid.size, 5, 8, 2, function (r, c) {
+      return grid.getTile(r, c).terrain.passable;
+    }).roofCells = farDeck;
+  }
+  grid.playerSpawns = [includeGap ? { row: 9, col: 5 } : { row: 6, col: 3 }];
+  grid.enemySpawns = [includeGap ? { row: 7, col: 7 } : { row: 7, col: 3 }];
+  attachMarketTerrain(grid, market);
+  return grid;
+}
+
+function createRoyalKeepGrid() {
+  var grid = new Grid(15);
+  var galleryLevel = BUILDING_TYPES.keep.levels[1];
+  var gallery = [[14, 5], [14, 6]];
+  var ground = [];
+  var kit = { roads: [], floors: [], features: [], loot: [], losses: {},
+    civilians: [
+      { id: 'keep-gardener', name: 'Keep gardener', row: 8, col: 5, refuge: [12, 5] },
+      { id: 'keep-cook', name: 'Keep cook', row: 9, col: 8, refuge: [11, 7], escort: true },
+      { id: 'keep-attendant', name: 'Chapel attendant', row: 8, col: 9, refuge: [10, 9] },
+    ],
+    braziers: [[9, 7, 0.32], [4, 4, -0.28]],
+    furnishings: [
+      { asset: 'castle-fountain', row: 7, col: 4 },
+      { asset: 'castle-fountain', row: 7, col: 9 },
+      { asset: 'hall-tapestry', row: 3, col: 5, yMm: 17, heightMm: 27 },
+      { asset: 'hall-tapestry', row: 3, col: 7, yMm: 17, heightMm: 27 },
+      { asset: 'oak-sideboard', row: 3, col: 4, yMm: 12 },
+      { asset: 'oak-sideboard', row: 3, col: 8, yMm: 12 },
+      { asset: 'oak-chair', row: 4, col: 5, xMm: -13 },
+      { asset: 'oak-chair', row: 4, col: 7, xMm: -13 },
+    ],
+    areas: [{ name: 'Keep grounds', cells: ground },
+      { name: galleryLevel.rooms[0], cells: gallery, offset: [0, -11, 1], surfaceHeightMm: galleryLevel.heightMm }],
+    links: [{ name: 'Gallery stair', kind: galleryLevel.access, ends: [[4, 5], [14, 5]] }] };
+  for (var row = 0; row < grid.size; row++) {
+    grid.tiles[row] = [];
+    for (var col = 0; col < grid.size; col++) {
+      var courtyard = row >= 3 && row <= 10 && col >= 3 && col <= 10;
+      var forest = row < 2 && (col < 4 || col > 9) || col < 2 && row > 3 && row < 9;
+      var lawn = row >= 5 && row <= 9 && (col === 3 || col === 10) ||
+        (row === 6 || row === 8) && (col === 4 || col === 9);
+      var onGround = row < 14 && col < 14;
+      var onGallery = row === 14 && (col === 5 || col === 6);
+      grid.tiles[row][col] = new Tile(row, col, !onGround && !onGallery ? TERRAIN.VOID :
+        (courtyard && !lawn) || onGallery ? TERRAIN.STONE_FLOOR : forest ? TERRAIN.FOREST : TERRAIN.GRASS);
+      if (onGround) ground.push([row, col]);
+    }
+  }
+  var approach = [[9, 7], [9, 6], [10, 6], [11, 6], [12, 6], [13, 6]];
+  approach.forEach(function ([row, col], index) {
+    var connections = [approach[index - 1] || [8, 7], approach[index + 1] || [14, 6]];
+    var ports = new Set(connections.map(([r, c]) =>
+      MARKET_DIRECTIONS.findIndex(([dr, dc]) => row + dr === r && col + dc === c)));
+    grid.getTile(row, col).terrain = TERRAIN.COBBLESTONE_ROAD;
+    kit.roads.push({ row: row, col: col, ...marketRoadPiece(ports) });
+  });
+  var keep = stampTownHouse(kit, grid.size, 5, 6, 2, () => true, { royalKeep: true });
+  // Separate service rooms from the hall and a chapel from the chamber.
+  var rooms = [
+    { name: 'Kitchen', cells: [[3, 4], [4, 4]], door: [4, 4, 1] },
+    { name: 'Pantry', cells: [[5, 4]], door: [4, 4, 2] },
+    { name: 'Chapel', cells: [[3, 7], [3, 8]], door: [4, 7, 0] },
+  ];
+  var floorByCell = new Map(kit.floors.map(floor => [[floor.row, floor.col].join(','), floor]));
+  rooms.forEach(room => room.cells.forEach(cell => { floorByCell.get(cell.join(',')).room = room.name; }));
+  rooms.forEach(room => {
+    var doorKey = room.door.join(',');
+    room.cells.forEach(([row, col]) => MARKET_DIRECTIONS.forEach(([dr, dc], direction) => {
+      var adjacent = floorByCell.get([row + dr, col + dc].join(','));
+      if (!adjacent || adjacent.room === room.name) return;
+      var reverse = (direction + 2) % 4;
+      var existing = kit.features.find(feature => feature.row === row && feature.col === col && feature.direction === direction ||
+        feature.row === adjacent.row && feature.col === adjacent.col && feature.direction === reverse);
+      var door = doorKey === [row, col, direction].join(',') || doorKey === [adjacent.row, adjacent.col, reverse].join(',');
+      // A shared wall between service rooms can carry either room's door.
+      if (existing && existing.partitionRoom) {
+        if (door) Object.assign(existing, { kind: 'door', hp: 3 });
+        return;
+      }
+      if (existing) {
+        Object.assign(existing, { kind: door ? 'door' : 'wall', hp: door ? 3 : 4, partitionRoom: true });
+      } else {
+        kit.features.push({ id: 'keep-partition-' + row + '-' + col + '-' + direction, buildingId: keep.id,
+          row, col, direction, kind: door ? 'door' : 'wall', hp: door ? 3 : 4,
+          material: 'stone', style: 'castle', partitionRoom: true });
+      }
+    }));
+  });
+  kit.features.filter(feature => feature.buildingId === keep.id && feature.kind === 'window')
+    .forEach(feature => { feature.opening = feature.col >= 7 ? 'noble' : 'arrow-slit'; });
+  var screen = kit.features.find(function (feature) {
+    return feature.buildingId === keep.id && feature.row === 5 && feature.col === 6 && feature.direction === 2;
+  });
+  Object.assign(screen, {
+    name: 'Inner portcullis', gate: 'portcullis', locked: true, lockDC: 14, keyId: 'keep-screen', hp: 4
+  });
+  kit.loot.push({ id: 'keep-waiting-room-key', row: 7, col: 7, item: 'key:keep-screen' });
+  kit.features.push({ id: 'keep-spine-well', row: 4, col: 6, kind: 'well',
+    style: 'castle', material: 'stone', hp: 3, marked: true });
+
+  // The outer arch turns into a waiting room before the visitor reaches the inner gate.
+  var waitingRoom = [[8, 7], [7, 7], [7, 6], [6, 6]];
+  var waitingSquares = new Set(waitingRoom.map(cell => cell.join(',')));
+  for (var [r, c] of waitingRoom) {
+    MARKET_DIRECTIONS.forEach(function ([dr, dc], direction) {
+      if (waitingSquares.has([r + dr, c + dc].join(',')) || (r === 6 && direction === 0)) return;
+      var entry = r === 8 && direction === 2;
+      kit.features.push({ id: 'forebuilding-' + r + '-' + c + '-' + direction, row: r, col: c, direction: direction,
+        kind: entry ? 'door' : 'wall', style: 'castle', material: 'stone', hp: entry ? 4 : 6, marked: true });
+    });
+  }
+
+  function curtain(row, col, direction, gate = false) {
+    var slit = !gate && ((direction % 2 ? row : col) % 3 === 1);
+    kit.features.push({ id: 'curtain-' + row + '-' + col + '-' + direction, row, col, direction,
+      kind: gate ? 'door' : slit ? 'window' : 'wall', style: 'castle', material: 'stone', hp: gate ? 4 : 6, marked: true,
+      ...(slit ? { opening: 'arrow-slit' } : {}) });
+  }
+  for (var c = 3; c <= 10; c++) {
+    curtain(2, c, 0);
+    curtain(10, c, 2, c === 6 || c === 4);
+  }
+  for (var r = 2; r <= 10; r++) {
+    curtain(r, 3, 3);
+    curtain(r, 10, 1);
+  }
+  [[1, 2], [1, 11], [10, 2], [10, 11]].forEach(function ([row, col]) {
+    grid.getTile(row, col).terrain = TERRAIN.RUINS;
+    kit.features.push({ id: 'tower-' + row + '-' + col, row, col, kind: 'tower',
+      style: 'castle', material: 'stone', hp: 8, fixed: true });
+  });
+  grid.playerSpawns = [{ row: 11, col: 6 }];
+  grid.enemySpawns = [{ row: 4, col: 8 }];
+  attachMarketTerrain(grid, kit);
+  return grid;
+}
+
 function marketPassageAsset(link, end) {
   if (link.kind === 'mouth') return end === 0 ? 'cave-mouth' : 'stone-steps';
   return link.kind === 'ladder' ? 'attic-ladder' : 'stone-steps';
@@ -401,21 +703,62 @@ function marketItemAsset(item) {
 function attachMarketTerrain(grid, market) {
   if (!market) return;
   grid.market = market;
+  var collapsedDecks = new Set();
+  (market.buildings || []).filter(function (house) { return house.roofCollapsed; })
+    .forEach(function (house) {
+      (house.roofCells || []).forEach(function ([row, col]) {
+        var tile = grid.getTile(row, col);
+        collapsedDecks.add(tile);
+        if (tile && tile.terrain === TERRAIN.VOID) tile.terrain = TERRAIN.STONE_FLOOR;
+      });
+    });
   var areaNames = new Set();
+  var legacyHillside = market.features.some(function (feature) {
+    return feature.id === 'hillside-8-3-2' && feature.keyId === 'cave-gate';
+  });
   (market.areas || []).forEach(function (area) {
     if (!area.name || areaNames.has(area.name)) throw new Error('Each area needs a unique name.');
     areaNames.add(area.name);
+    var offset = area.offset;
+    if (offset === undefined) offset = (legacyHillside && HILLSIDE_AREA_OFFSETS.get(area.name)) || [0, 0, 0];
+    if (!Array.isArray(offset) || offset.length !== 3 ||
+        !Array.from(offset).every(Number.isSafeInteger)) {
+      throw new Error('Invalid coordinate offset for ' + area.name + '.');
+    }
+    var [dx, dy, z] = offset;
+    var height = area.surfaceHeightMm;
+    if (height !== undefined && (!Number.isSafeInteger(height) || height < 1 || z < 1)) {
+      throw new Error('Invalid surface height for ' + area.name + '.');
+    }
     area.cells.forEach(function ([row, col]) {
-      var tile = grid.getTile(row, col);
+      var tile = Number.isSafeInteger(row) && Number.isSafeInteger(col) && grid.getTile(row, col);
       if (!tile || tile.terrain === TERRAIN.VOID) {
         throw new Error('Invalid area square for ' + area.name + '.');
       }
       if (tile.area) throw new Error('Area square (' + row + ', ' + col + ') is assigned twice.');
       tile.area = area.name;
+      tile.x = col + dx;
+      tile.y = row + dy;
+      tile.z = z;
+      tile.surfaceHeightMm = height;
     });
   });
+  if (areaNames.size) {
+    grid.positionTiles = new Map();
+    grid.tiles.forEach(function (row) {
+      row.forEach(function (tile) {
+        if (tile.terrain === TERRAIN.VOID) return;
+        var position = [tile.x, tile.y, tile.z];
+        if (!position.every(Number.isSafeInteger)) throw new Error('Invalid stage position.');
+        var key = position.join(',');
+        if (grid.positionTiles.has(key)) throw new Error('Stage position (' + key + ') is assigned twice.');
+        grid.positionTiles.set(key, tile);
+      });
+    });
+  }
   (market.links || []).forEach(function (link) {
     var ends = link.ends.map(function ([row, col]) { return grid.getTile(row, col); });
+    if (ends.some(function (tile) { return collapsedDecks.has(tile); })) return;
     if (ends.length !== 2 || ends.some(function (tile) {
       return !tile || !tile.area || !tile.terrain.passable || grid.passages.has(tile);
     }) ||
@@ -432,6 +775,18 @@ function attachMarketTerrain(grid, market) {
     if (feature.direction === undefined) return;
     var offset = MARKET_DIRECTIONS[feature.direction];
     grid.addEdgeFeature(feature, feature.row + offset[0], feature.col + offset[1]);
+  });
+  (market.buildings || []).forEach(function (house) {
+    (house.roofCells || []).forEach(function ([row, col]) {
+      var tile = grid.getTile(row, col);
+      if (!tile || tile.z !== 1 || tile.roofBuildingId ||
+          (!house.roofCollapsed && !tile.terrain.passable) ||
+          !grid.getTileAtPosition(tile.x, tile.y, 0)?.terrain.passable) {
+        throw new Error('Invalid roof deck for ' + house.id + '.');
+      }
+      tile.roofBuildingId = house.id;
+      if (house.roofCollapsed) tile.terrain = TERRAIN.VOID;
+    });
   });
 }
 
@@ -450,12 +805,13 @@ function resolveMarketMiss(grid, target, direction) {
 }
 
 function describeImpact(grid, impact, force = 1) {
+  var support = impact.roofBuildingId ? grid.getTileAtPosition(impact.x, impact.y, 0) : impact;
   var changes = grid.market.features.filter(function (feature) {
     if (!feature.hp || feature.fixed) return false;
-    if (feature.row === impact.row && feature.col === impact.col) return true;
+    if (feature.row === support.row && feature.col === support.col) return true;
     if (feature.direction === undefined) return false;
     var offset = MARKET_DIRECTIONS[feature.direction];
-    return feature.row + offset[0] === impact.row && feature.col + offset[1] === impact.col;
+    return feature.row + offset[0] === support.row && feature.col + offset[1] === support.col;
   }).map(function (feature) {
     return { id: feature.id, hp: Math.max(0, feature.hp - force) };
   });
@@ -509,10 +865,10 @@ function applyMarketImpact(grid, outcome, side) {
   });
   grid.market.losses[side] = (grid.market.losses[side] || 0) + points;
   var collapsed = [];
-  (grid.market.floors || []).forEach(function (floor) {
+  [...(grid.market.floors || []), ...(grid.market.buildings || [])].forEach(function (floor) {
     if (floor.roof === false || floor.roofCollapsed) return;
     var supports = grid.market.features.filter(function (feature) {
-      return feature.row === floor.row && feature.col === floor.col &&
+      return (floor.id ? feature.buildingId === floor.id : feature.row === floor.row && feature.col === floor.col) &&
         ['wall', 'window', 'door'].includes(feature.kind);
     });
     if (!supports.some(function (feature) { return affected.includes(feature.id); })) return;
@@ -522,7 +878,8 @@ function applyMarketImpact(grid, outcome, side) {
     var designCapacity = supports.reduce(function (sum, feature) {
       return sum + (feature.maxHp ?? feature.hp) * (feature.kind === 'wall' ? 2 : 1);
     }, 0);
-    if (capacity >= (floor.roofLoad ?? Math.max(1, Math.ceil(designCapacity / 2)))) return;
+    var defaultLoad = Math.max(1, Math.ceil(designCapacity * (floor.id ? 0.68 : 0.5)));
+    if (capacity >= (floor.roofLoad ?? defaultLoad)) return;
     floor.roofCollapsed = true;
     collapsed.push(floor);
     // The falling roof transfers its load into already damaged surviving supports.

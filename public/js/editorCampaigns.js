@@ -16,10 +16,11 @@ function CampaignSequence() {
 }
 
 /** Add a scenario to the campaign. */
-CampaignSequence.prototype.addScenario = function(scenarioId, scenarioName) {
+CampaignSequence.prototype.addScenario = function(scenarioId, scenarioName, snapshot) {
   var scenarioNode = {
     id: scenarioId,
     name: scenarioName,
+    snapshot: snapshot,
     index: this.scenarios.length,
     nextScenarios: [],  // Branching: array of next scenario IDs
     position: { x: 0, y: 0 }  // For UI visualization
@@ -37,7 +38,8 @@ CampaignSequence.prototype.addScenario = function(scenarioId, scenarioName) {
 /** Link two scenarios in sequence. */
 CampaignSequence.prototype.linkScenarios = function(fromScenarioId, toScenarioId) {
   var fromNode = this.scenarios.find(function(s) { return s.id === fromScenarioId; });
-  if (!fromNode) {
+  if (!fromNode || fromScenarioId === toScenarioId ||
+      !this.scenarios.some(function (node) { return node.id === toScenarioId; })) {
     console.error('❌ [Campaign] Source scenario not found:', fromScenarioId);
     return false;
   }
@@ -101,6 +103,8 @@ CampaignSequence.prototype.getNextScenarios = function(scenarioId) {
 CampaignSequence.prototype.validate = function() {
   var errors = [];
   var validIds = this.scenarios.map(function(s) { return s.id; });
+  if (!validIds.includes(this.startScenarioId)) errors.push('Choose a starting stage.');
+  if (new Set(validIds).size !== validIds.length) errors.push('Campaign stages must have unique IDs.');
   
   this.scenarios.forEach(function(scenario) {
     scenario.nextScenarios.forEach(function(nextId) {
@@ -111,6 +115,15 @@ CampaignSequence.prototype.validate = function() {
   });
   
   return errors;
+};
+
+CampaignSequence.prototype.getStage = function (id) {
+  var node = this.scenarios.find(function (stage) { return stage.id === id; });
+  if (!node) return null;
+  if (node.snapshot) return JSON.parse(JSON.stringify(node.snapshot));
+  // Older campaign graphs referenced separately saved scenarios by storage key.
+  var stored = localStorage.getItem(id);
+  return stored ? JSON.parse(stored) : null;
 };
 
 /** Serialize campaign to JSON. */
@@ -124,6 +137,7 @@ CampaignSequence.prototype.toJSON = function() {
       return {
         id: s.id,
         name: s.name,
+        snapshot: s.snapshot,
         nextScenarios: s.nextScenarios,
         position: s.position
       };
@@ -145,6 +159,7 @@ CampaignSequence.fromJSON = function(json) {
     return {
       id: sData.id,
       name: sData.name,
+      snapshot: sData.snapshot,
       index: idx,
       nextScenarios: sData.nextScenarios || [],
       position: sData.position || { x: 0, y: 0 }
