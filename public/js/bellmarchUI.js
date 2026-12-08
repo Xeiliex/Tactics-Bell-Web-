@@ -40,7 +40,7 @@ BellmarchSession.prototype.open = function () {
     this.scene.renderGrid(this.grid);
     this.scene.renderUnits(this.party.filter(unit => unit.isAlive()).concat([...this.people.values()]));
     this.scene.setClickHandler((row,col) => this.clickTile(row,col));
-    this.focus(this.state.party[0]);
+    this.focus(this.grid.market.marketSquare?.focus || this.state.party[0]);
   }
   this.gateOpen = bellmarchAudienceOpen(this.scenario,this.state);
   this.screen = document.getElementById('screen-bellmarch');
@@ -62,8 +62,7 @@ BellmarchSession.prototype.close = function () {
 
 BellmarchSession.prototype.focus = function ([row,col]) {
   if (!this.scene?.engine) return;
-  this.scene.camera.setTarget(this.scene.gridToWorld(row,col));
-  this.scene.camera.radius = 17;
+  focusMarketSquare(this.scene,[row,col]);
 };
 
 BellmarchSession.prototype.bind = function () {
@@ -115,6 +114,7 @@ BellmarchSession.prototype.bind = function () {
       .forEach(([,node]) => node.setEnabled(!this.roofsHidden));
     find('bellmarch-roofs').textContent = this.roofsHidden ? 'Show roofs' : 'Hide roofs';
   };
+  find('bellmarch-view').onclick = () => this.focus(this.grid.market.marketSquare?.focus || this.state.party[0]);
   this.renderParty();
 };
 
@@ -307,10 +307,7 @@ BellmarchSession.prototype.message = function (message) {
 BellmarchSession.prototype.refresh = function () {
   var find = id => document.getElementById(id);
   var minute = this.state.minute % BELLMARCH_DAY;
-  if (this.scene?.scene) {
-    var light = this.scene.scene.getLightByName('dir');
-    if (light) light.intensity = minute >= 360 && minute < 1200 ? .9 : .35;
-  }
+  lightMarketSquare(this.scene || {},minute);
   var time = 'Day ' + (Math.floor(this.state.minute / BELLMARCH_DAY) + 1) + ' · ' + bellmarchTime(this.state.minute);
   if (find('bellmarch-time').textContent !== time) find('bellmarch-time').textContent = time;
   var node = this.questNode();

@@ -658,13 +658,15 @@ var game = (function () {
     if (g.scene.engine) { g.scene.engine.resize(); }
     g.scene.renderGrid(g.grid);
     if (options.focus) {
-      g.scene.camera.setTarget(g.scene.gridToWorld(...options.focus));
-      g.scene.camera.radius = 18;
+      focusMarketSquare(g.scene,options.focus);
+      var rig = g.scene.cameraRig;
+      rig.resetControl.onclick = () => { rig.reset(); focusMarketSquare(g.scene,options.focus); };
     }
     g.ui.showCollateral(g.grid.market, false);
     g.scene.renderUnits(allUnits);
     // Apply weather visuals (particles / fog) to the scene.
     g.scene.setWeather(g.weather.id);
+    if (options.time !== undefined) lightMarketSquare(g.scene,options.time);
 
     // 8. Set up click handler
     g.scene.setClickHandler(function (row, col) {
@@ -741,7 +743,8 @@ var game = (function () {
     g.player = createPartyMember({name:'Traveler', race:'human', classId:'mage', gender:'female', isPlayer:true,
       inventory:['healing-potion']});
     g.allies = [createAlly(ALLY_PRESETS[0],1),createAlly(ALLY_PRESETS[1],1)];
-    openBellmarch(scenario,undefined,returnToEditor);
+    var preview = returnToEditor && Number.isInteger(scenario.previewMinute) ? {minute:scenario.previewMinute} : undefined;
+    openBellmarch(scenario,preview,returnToEditor);
   }
 
   function beginDistrictFight(session) {
@@ -810,7 +813,7 @@ var game = (function () {
     }
     var participants = members.map(entry => entry.member);
     civilians = _mountBattle(participants.concat(enemies),() => returnToTown(true),() => returnToTown(false),
-      undefined,{focus:trigger,party:participants});
+      undefined,{focus:grid.market.marketSquare?.focus || trigger,time:session.state.minute % BELLMARCH_DAY,party:participants});
   }
 
   function playEditorScenario(scenario, returnToEditor, campaignStage) {

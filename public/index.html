@@ -49,7 +49,7 @@
         <a class="workspace-control workspace-primary" href="#editor">Stage Editor <span aria-hidden="true">↗</span></a>
         <button class="workspace-control" id="btn-quick-match" type="button">Quick Battle</button>
         <button class="workspace-control" id="btn-story-mode" type="button">Story Mode</button>
-        <button class="workspace-control" id="btn-bellmarch" type="button">Explore Bellmarch</button>
+        <button class="workspace-control workspace-primary" id="btn-bellmarch" type="button">Explore Bellmarch</button>
         <button class="workspace-control" id="btn-new-game" type="button">Custom Campaign</button>
         <button class="workspace-control" id="btn-multiplayer" type="button">Multiplayer</button>
         <button class="workspace-control hidden" id="btn-continue-game" type="button">Resume Journey</button>
@@ -62,10 +62,11 @@
     <canvas id="bellmarch-canvas" aria-label="Bellmarch district map"></canvas>
     <header class="bellmarch-header">
       <div><strong>Bellmarch</strong> <span id="bellmarch-time"></span></div>
-      <div><button id="bellmarch-save">Save journey</button> <button id="bellmarch-exit">Leave town</button></div>
+      <div><button id="bellmarch-view">Market view</button> <button id="bellmarch-roofs">Hide roofs</button>
+        <button id="bellmarch-save">Save journey</button> <button id="bellmarch-exit">Leave town</button></div>
     </header>
+    <aside class="bellmarch-journal" aria-label="Quest journal" id="bellmarch-journal"></aside>
     <aside class="bellmarch-panel">
-      <div id="bellmarch-journal"></div>
       <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
       <div class="bellmarch-controls">
         <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
@@ -81,7 +82,6 @@
         <button id="bellmarch-shop" hidden>Trade with Luna</button>
         <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
         <button id="bellmarch-story" hidden>Continue story</button>
-        <button id="bellmarch-roofs">Hide roofs</button>
       </div>
       <div id="bellmarch-message" role="status"></div>
     </aside>
@@ -563,6 +563,9 @@
       <canvas id="editorCanvas" aria-label="Stage map"></canvas>
       <div class="editor-view-tools">
         <button class="workspace-control" id="editor-toggle-roofs" type="button" hidden>Hide roofs</button>
+        <select class="workspace-control" id="editor-bellmarch-light" aria-label="Market lighting" hidden>
+          <option value="1080">Dusk lighting</option><option value="540">Daylight</option>
+        </select>
         <button class="workspace-control" id="editor-reset-view" type="button">Reset view</button>
         <span>Drag to orbit · Scroll to zoom</span>
       </div>
@@ -597,6 +600,7 @@
   <script src="js/battleCamera.js"></script>
   <script src="js/terrainRelief.js"></script>
   <script src="js/stageVisuals.js"></script>
+  <script src="js/marketVisuals.js"></script>
   <script src="js/scene.js"></script>
   <script src="js/characterModels.js"></script>
   <script src="js/combat.js"></script>

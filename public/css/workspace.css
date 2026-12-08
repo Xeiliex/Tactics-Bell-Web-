@@ -95,8 +95,8 @@
 
 .title-content { width: min(100%, 560px); }
 .title-content h1 {
-  font: 400 clamp(3.8rem, 9vw, 8rem)/0.9 'Bangers', Georgia, serif;
-  letter-spacing: 0.035em;
+  font: 500 clamp(3.3rem, 7vw, 6.8rem)/0.95 Georgia, serif;
+  letter-spacing: -0.045em;
   text-shadow: 0 4px 24px #0b1216;
 }
 .title-content > p {
@@ -455,12 +455,12 @@
   #battle-ui #unit-icon-box { width: 29px; height: 29px; font-size: 17px; }
   #battle-ui #action-menu, #battle-ui #skill-menu { max-width: 48vw; }
 }
-.bellmarch-header, .bellmarch-panel {
+.bellmarch-header, .bellmarch-panel, .bellmarch-journal {
   position: absolute;
   z-index: 2;
-  background: #182729f5;
-  color: #ede3ce;
-  border: 1px solid #405453;
+  background: #151d20ee;
+  color: var(--workspace-text);
+  border: 1px solid var(--workspace-line);
   padding: .7rem;
   border-radius: .5rem;
 }
@@ -471,8 +471,25 @@
   align-items: center;
   gap: .5rem;
 }
-#bellmarch-time { margin-left: .6rem; color: #efba76; }
-.bellmarch-panel { inset: auto auto .75rem .75rem; max-width: calc(100% - 1.5rem); }
+#bellmarch-time { margin-left: .6rem; color: var(--workspace-accent); font-variant-numeric: tabular-nums; }
+.bellmarch-header strong { font: 600 1.2rem Georgia, serif; }
+.bellmarch-header > div:last-child { display: flex; flex-wrap: wrap; gap: .35rem; }
+.bellmarch-journal { inset: 4.65rem .75rem auto auto; max-width: min(23rem, calc(100% - 1.5rem)); border-left-color: var(--workspace-accent); }
+.bellmarch-panel { inset: auto auto .75rem 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1.5rem); }
+.bellmarch-panel button, .bellmarch-header button, .bellmarch-panel select,
+#bellmarch-dialog button, .bellmarch-graph :is(button,select,input,textarea) {
+  border: 1px solid var(--workspace-line);
+  border-radius: 4px;
+  background: var(--workspace-raised);
+  color: var(--workspace-text);
+  padding: .42em .66em;
+  font: 700 .82rem var(--workspace-font);
+}
+.bellmarch-panel button:not(:disabled):hover, .bellmarch-header button:hover { border-color: var(--workspace-accent); }
+.bellmarch-panel button:disabled { opacity: .52; }
+#bellmarch-message { font-size: .78rem; color: var(--workspace-muted); }
+.bellmarch-journal, #bellmarch-dialog p { font: 500 1.03rem/1.4 Georgia, serif; }
+#bellmarch-interact:not(:disabled) { color: #1d1a14; border-color: var(--workspace-accent); background: var(--workspace-accent); }
 .bellmarch-controls, #bellmarch-party { display: flex; flex-wrap: wrap; gap: .35rem; margin: .25rem 0; }
 .bellmarch-controls button[aria-pressed="true"] { border-color: #e7a459; color: #ffc788; }
 #bellmarch-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -485,3 +502,8 @@
 .bellmarch-graph-node { position: absolute; width: 10.5rem; touch-action: none; }
 .bellmarch-graph-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; padding: .5rem 0; }
 .bellmarch-graph-fields label { display: grid; gap: .2rem; }
+@media (max-width: 640px) {
+  .bellmarch-header { align-items: flex-start; }
+  .bellmarch-journal { inset-block-start: 6rem; }
+  .bellmarch-panel { width: calc(100% - 1.5rem); }
+}

@@ -7,6 +7,12 @@ const bellmarchCopy = value => JSON.parse(JSON.stringify(value));
 const bellmarchKey = (row, col) => row + ',' + col;
 const bellmarchAt = (left, right) => left[0] === right[0] && left[1] === right[1];
 
+function bellmarchMarketTile(theme, row, col) {
+  if (!theme) return false;
+  var [north, west, south, east] = theme.bounds;
+  return row >= north && row <= south && col >= west && col <= east;
+}
+
 function bellmarchTime(minute) {
   var time = minute % BELLMARCH_DAY;
   return [Math.floor(time / 60), time % 60].map(value => String(value).padStart(2, '0')).join(':');
@@ -29,6 +35,13 @@ function createBellmarchScenario() {
       col === 25 ? 'water' : (row < 6 && col < 12 || row > 37 && col > 32) ? 'forest' : 'grass'));
   var market = { roads: [], floors: [], buildings: [], features: [], furnishings: [],
     braziers: [], areas: [], links: [], loot: [], losses: {} };
+  market.marketSquare = {
+    focus: [29,15], bounds: [25,10,34,21],
+    planters: [[28,13],[27,17],[30,18],[33,14]],
+    lanterns: [[30,15],[29,18],[31,13],[31,17]]
+  };
+  [[25,11],[25,14],[26,18],[27,20],[31,11],[33,11],[34,17],[34,21],[36,14],[37,17]]
+    .forEach(([row,col]) => { terrain[row][col] = 'forest'; });
 
   var streets = new Set();
   function street(start, end) {
@@ -81,6 +94,23 @@ function createBellmarchScenario() {
       (r, c) => terrain[r]?.[c] === 'grass' || terrain[r]?.[c] === 'cobblestone_road', {backDoor: false});
   });
   market.features.push({ id: 'bellmarch-market-stall', row: 30, col: 15, kind: 'stall', hp: 1, marked: true });
+  market.features.push({ id: 'bellmarch-dyer-stall', row: 28, col: 17, kind: 'stall', hp: 1, marked: true });
+  for (var row = 28; row <= 31; row++) {
+    for (var col = 13; col <= 17; col++) if (terrain[row][col] === 'grass') terrain[row][col] = 'stone_floor';
+  }
+  var shop = stampTownHouse(market,size,32,16,0,
+    (r,c) => ['grass','stone_floor','cobblestone_road'].includes(terrain[r]?.[c]));
+  if (shop) {
+    market.features.filter(feature => feature.buildingId === shop.id && feature.row === 32 && feature.direction === 0)
+      .forEach(feature => {
+        if (feature.kind !== 'wall') return;
+        feature.kind = 'window';
+        feature.hp = 2;
+      });
+    market.furnishings.push({asset:'oak-sideboard',row:33,col:15,yMm:-12},
+      {asset:'hall-tapestry',row:33,col:16,yMm:-19,heightMm:13});
+  }
+  market.furnishings.push({asset:'castle-fountain',row:28,col:14});
   market.furnishings.push({asset: 'castle-fountain', row: 26, col: 16}, {asset: 'castle-fountain', row: 24, col: 32});
   for (var row = 24; row <= 27; row++) {
     for (var col = 13; col <= 17; col++) if (row % 2 === 0 || col === 15) terrain[row][col] = 'stone_floor';
@@ -182,6 +212,11 @@ function buildBellmarchGrid(scenario, state, include) {
     market.buildings = market.buildings.filter(entry => include(entry.entrance.row,entry.entrance.col));
     market.braziers = market.braziers.filter(([r,c]) => include(r,c));
     if (market.estate) market.estate.towers = market.estate.towers.filter(([r,c]) => include(r,c));
+    if (market.marketSquare) {
+      ['planters','lanterns'].forEach(key => {
+        market.marketSquare[key] = market.marketSquare[key].filter(cell => include(...cell));
+      });
+    }
     delete market.riverPath;
   }
   market.features.forEach(feature => {

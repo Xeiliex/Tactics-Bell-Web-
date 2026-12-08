@@ -120,6 +120,14 @@ ScenarioEditor.prototype.resetView = function () {
   camera.upperRadiusLimit = width * 3 * Math.max(1, 1 / aspect);
   camera.radius = width * 1.65 * Math.max(1, 1 / aspect);
   camera.inertialAlphaOffset = camera.inertialBetaOffset = camera.inertialRadiusOffset = 0;
+  var square = this._scenario.market?.marketSquare;
+  if (square) {
+    this.gridToWorld = (row,col) => {
+      var position = this._gridToWorld(row,col);
+      return new BABYLON.Vector3(position.x,0,position.z);
+    };
+    focusMarketSquare(this,square.focus);
+  }
 };
 
 /** Render the scenario grid and units. */
@@ -142,7 +150,7 @@ ScenarioEditor.prototype.render = function() {
     try { m.dispose(); } catch (e) {}
   });
   materials.forEach(material => {
-    if (!isKeepGroundMaterial(this.scene, material)) material.dispose();
+    if (!isKeepGroundMaterial(this.scene, material) && !isMarketLookMaterial(this.scene,material)) material.dispose();
   });
   
   // Create grid
@@ -185,7 +193,9 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       tile.position = new BABYLON.Vector3(worldPos.x, stageFluid(terrainType) && terrainType !== 'ice' ? -0.065 : 0, worldPos.z);
       
       // Create material with terrain color
-      if (!royalKeep || !applyKeepGround(tile, terrainType, r, c, tileSize)) {
+      var marketPaving = bellmarchMarketTile(this._scenario.market?.marketSquare,r,c) &&
+        applyMarketPaving(tile,terrainType,r,c,tileSize);
+      if (!marketPaving && (!royalKeep || !applyKeepGround(tile, terrainType, r, c, tileSize))) {
         var color = self._getTerrainColor(terrainType);
         var mat = new BABYLON.StandardMaterial('tileMat_' + r + '_' + c, self.scene);
         mat.diffuseColor.set(0, 0, 0);
@@ -203,7 +213,9 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
         type: 'terrain'
       };
       if (terrainType === 'forest') buildStageTrees(this.scene, worldPos, tileSize);
-      if (royalKeep && terrainType === 'grass') meadow.push(tile.position);
+      if (royalKeep && terrainType === 'grass' &&
+          (!this._scenario.district || bellmarchMarketTile(this._scenario.market.marketSquare,r,c) ||
+            r >= 14 && r <= 28 && c >= 30 && c <= 43)) meadow.push(tile.position);
       addStageRelief(this.scene, tile, tileSize, terrainType, r, c,
         function (rr, cc) { return terrain[rr] && terrain[rr][cc] === 'mountain'; },
         waterFlow.get(r + ',' + c) || inferredWaterFlow(r, c, function (rr, cc) { return terrain[rr]?.[cc]; }));
@@ -241,6 +253,9 @@ ScenarioEditor.prototype._renderKitPreview = function () {
   GameScene.prototype.renderKitSurfaces.call(this, {
     market: kit, getTile: function (row,col) { return { area: areas.get(row + ',' + col) }; }
   });
+  var time = document.getElementById('editor-bellmarch-light');
+  time.hidden = !kit.marketSquare;
+  if (kit.marketSquare) lightMarketSquare(this,Number(time.value));
 };
 
 ScenarioEditor.prototype.updateRoofPreview = function () {
@@ -283,7 +298,7 @@ ScenarioEditor.prototype._renderGridLines = function() {
   }
   var grid = BABYLON.MeshBuilder.CreateLineSystem('editor-grid', { lines: lines }, this.scene);
   grid.color = new BABYLON.Color3(0.20, 0.29, 0.27);
-  grid.alpha = 0.65;
+  grid.alpha = this._scenario.market?.marketSquare ? 0.18 : 0.65;
   grid.isPickable = false;
 };
 
@@ -665,6 +680,17 @@ ScenarioEditor.prototype.loadScenario = function(name) {
 
 ScenarioEditor.prototype.setScenario = function (scenario, preserveCampaign) {
   this._pickBellmarchLocation = null;
+  if (!scenario.market?.marketSquare && this._scenario?.market?.marketSquare) {
+    this.scene.clearColor = new BABYLON.Color4(.08,.09,.12,1);
+    this.scene.fogMode = BABYLON.Scene.FOGMODE_NONE;
+    var sun = this.scene.getLightByName('dir'), sky = this.scene.getLightByName('hemi');
+    sun.direction.set(-.5,-1,-.5);
+    sun.diffuse.set(1,1,1);
+    sun.intensity = 1.2;
+    sky.diffuse.set(.7,.7,1);
+    sky.intensity = .6;
+    document.getElementById('editor-bellmarch-light').hidden = true;
+  }
   scenario.units = scenario.units.map(function ({ gridRow, gridCol, ...unit }) {
     return Object.assign(unit, { row: unit.row ?? gridRow, col: unit.col ?? gridCol });
   });

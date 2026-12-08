@@ -75,3 +75,19 @@ test('local combat keeps distant members outside and records casualties, injury 
   restored.minute += BELLMARCH_DAY;
   assert.equal(bellmarchStop(scenario.district.npcs[1],restored),'watch');
 `));
+
+test('the market presentation keeps a real doorway and window cover inside the local encounter', () => verify(`
+  const scenario = createBellmarchScenario();
+  const state = createBellmarchState(scenario);
+  const world = buildBellmarchGrid(scenario,state);
+  const square = world.market.marketSquare;
+  const {grid: battle} = bellmarchEncounter(scenario,state,world,28,16);
+  assert.equal(square.focus.join(','),battle.market.marketSquare.focus.join(','));
+  assert.deepEqual(square.lanterns,battle.market.marketSquare.lanterns);
+  assert.ok(world.findPath(31,16,32,16,1));
+  assert.equal(world.shotProfile(31,15,32,15,true).cover,2);
+  assert.equal(world.findPath(31,15,32,15,1),null);
+  const marketStall = battle.market.features.find(feature => feature.id === 'bellmarch-market-stall');
+  applyMarketImpact(battle,{changes:[{id:marketStall.id,hp:0}]},'party');
+  assert.equal(marketStall.hp,0);
+`));

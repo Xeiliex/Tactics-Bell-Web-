@@ -240,6 +240,9 @@ EditorManager.prototype._setupUIListeners = function() {
     self.editor.setScenario(createBellmarchScenario(),true);
     self._showLoadedMap('Bellmarch ready for editing or exploration.');
   };
+  document.getElementById('editor-bellmarch-light').onchange = function (event) {
+    if (self.editor._scenario.market?.marketSquare) lightMarketSquare(self.editor,Number(event.target.value));
+  };
   document.getElementById('editor-bellmarch-graph').onclick = function () {
     var scenario = self.editor._scenario;
     if (!scenario.district) return;
@@ -322,6 +325,9 @@ EditorManager.prototype._playScenario = function () {
   try {
     var scenario = JSON.parse(this.editor.getScenarioJSON());
     var play = scenario.district ? game.playBellmarch : game.playEditorScenario;
+    if (scenario.district && scenario.market?.marketSquare) {
+      scenario.previewMinute = Number(document.getElementById('editor-bellmarch-light').value);
+    }
     play(scenario, function () {
       self._playtesting = false;
       updateEditorVisibility();

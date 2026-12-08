@@ -489,7 +489,10 @@ GameScene.prototype.renderGrid = function (grid) {
 
       // Reuse PBR material per terrain type
       var matKey = terrain.name;
-      var textured = royalKeep && applyKeepGround(box, terrain.name.toLowerCase(), r, c, TILE_STEP);
+      var terrainName = terrain.name.toLowerCase();
+      var inSquare = bellmarchMarketTile(grid.market?.marketSquare,r,c);
+      var textured = inSquare && applyMarketPaving(box,terrainName,r,c,TILE_STEP) ||
+        (royalKeep || inSquare) && applyKeepGround(box,terrainName,r,c,TILE_STEP);
       if (!textured && !this._tileMat[matKey]) {
         var mat  = new BABYLON.PBRMaterial('mat_' + matKey, this.scene);
         var pbr  = TERRAIN_PBR_PROPS[matKey] || { metallic: 0.0, roughness: 0.82 };
@@ -531,7 +534,8 @@ GameScene.prototype.renderGrid = function (grid) {
       if (terrain === TERRAIN.FOREST) {
         this._propMeshes.push.apply(this._propMeshes, buildStageTrees(this.scene, pos, TILE_STEP));
       }
-      if (royalKeep && terrain === TERRAIN.GRASS && (grid.size < 30 || r >= 14 && r <= 28 && c >= 30 && c <= 43)) meadow.push(pos);
+      if (terrain === TERRAIN.GRASS && (inSquare || royalKeep &&
+        (grid.size < 30 || r >= 14 && r <= 28 && c >= 30 && c <= 43))) meadow.push(pos);
     }
   }
   this._keepGrass = buildKeepGrass(this.scene, meadow, TILE_STEP);
@@ -589,6 +593,7 @@ GameScene.prototype.renderGrid = function (grid) {
 
 GameScene.prototype.renderKitSurfaces = function (grid) {
   var self = this, pitch = this._kitPitch || TILE_STEP;
+    if (grid.market.marketSquare) renderMarketSquare(this,grid.market.marketSquare,pitch);
     (grid.market.estate?.towers || []).forEach(function ([row,col,height],index) {
       var key = 'estate-spire-' + index;
       var root = new BABYLON.TransformNode(key,self.scene);
@@ -636,6 +641,7 @@ GameScene.prototype.renderKitSurfaces = function (grid) {
     });
     this.renderMarketFeatures(grid);
     grid.market.roads.forEach(function (placement) {
+      if (!placement.bridge && bellmarchMarketTile(grid.market.marketSquare,placement.row,placement.col)) return;
       var road = self.gridToWorld(placement.row, placement.col);
       road.y = -pitch * 0.1;
       self._loadMarketModel(placement.bridge ? 'river-bridge' : 'road-' + placement.layout,
@@ -668,7 +674,9 @@ GameScene.prototype.renderKitSurfaces = function (grid) {
       if (placement.roof === false || placement.roofCollapsed) return;
       var roof = floor.clone();
       roof.y = 44 * pitch / KIT_TILE_MM;
-      self._loadMarketModel('town-roof', roof, 0, 'roof-' + placement.row + '-' + placement.col);
+      var squareRoof = bellmarchMarketTile(grid.market.marketSquare,placement.row,placement.col);
+      self._loadMarketModel('town-roof', roof, 0, 'roof-' + placement.row + '-' + placement.col,
+        undefined,squareRoof ? (placement.col % 2) : undefined);
     });
     (grid.market.buildings || []).forEach(function (house) {
       if (house.roofCollapsed) return;
@@ -686,7 +694,8 @@ GameScene.prototype.renderKitSurfaces = function (grid) {
       roof.y = (isKeep ? KEEP_EAVES_MM : 40) * pitch / KIT_TILE_MM;
       var roofAsset = isKeep ? (house.width === 5 ? 'keep-roof-wide' : 'keep-roof') : 'house-roof';
       self._loadMarketModel(roofAsset, roof,
-        house.direction % 2 * Math.PI / 2, 'roof-' + house.id);
+        house.direction % 2 * Math.PI / 2, 'roof-' + house.id,undefined,
+        !isKeep && bellmarchMarketTile(grid.market.marketSquare,house.row,house.col) ? 1 : undefined);
     });
     (grid.market.links || []).forEach(function (link, index) {
       if ((grid.market.buildings || []).some(function (house) {
@@ -876,7 +885,7 @@ function marketModelMaterial(scene, materials, asset, meshName, roadSurface) {
   return mat;
 }
 
-GameScene.prototype._loadMarketModel = function (asset, position, angle, key, roadSurface) {
+GameScene.prototype._loadMarketModel = function (asset, position, angle, key, roadSurface, finish) {
   var slots = this._marketNodes;
   var scene = this.scene;
   var selfShadowCaster = this._shadowGenerator;
@@ -918,7 +927,10 @@ GameScene.prototype._loadMarketModel = function (asset, position, angle, key, ro
       // Keep each placement independently visible and destructible.
       var mesh = source.clone(source.name, root, true);
       mesh.isPickable = false;
-      mesh.material = marketModelMaterial(scene, cache.materials, asset, source.name, roadSurface);
+      if (finish !== undefined) {
+        mesh.makeGeometryUnique();
+        mesh.material = marketModelFinish(mesh,finish);
+      } else mesh.material = marketModelMaterial(scene, cache.materials, asset, source.name, roadSurface);
       mesh.receiveShadows = true;
       if (selfShadowCaster) selfShadowCaster.addShadowCaster(mesh);
     });
@@ -957,7 +969,13 @@ GameScene.prototype.renderMarketFeatures = function (grid, ids) {
       feature.style === 'castle' ? castlePrefix + (feature.kind === 'door' ? 'gate' :
         feature.opening === 'noble' ? 'noble-window' : feature.kind) :
       prefix + (feature.kind === 'wall' ? (feature.hp < (feature.maxHp ?? 2) ? 'damaged' : 'intact') : feature.kind);
-    self._loadMarketModel(asset, center, angle, feature.id);
+    var inSquare = bellmarchMarketTile(grid.market.marketSquare,feature.row,feature.col);
+    var finish = inSquare && feature.hp && feature.style !== 'castle' ?
+      feature.kind === 'stall' ? 'oak' : feature.direction !== undefined && feature.kind !== 'fence' ? 'plaster' : undefined : undefined;
+    self._loadMarketModel(asset, center, angle, feature.id,undefined,finish);
+    if (inSquare) {
+      decorateMarketFeature(self,feature,center,angle,pitch);
+    }
     if (feature.kind === 'tower' && feature.style === 'castle' && feature.hp) {
       var banner = center.clone();
       banner.y += CASTLE_TOWER_DECK_MM * pitch / KIT_TILE_MM;

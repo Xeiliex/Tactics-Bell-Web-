@@ -142,6 +142,10 @@ Bellmarch runs on a 48-minute day. Use the wait menu to reach an appointment. Lu
 
 The Market disturbance starts a local fight on the district terrain. Only members in the encounter area take part. Civilians evacuate or wait for an escort, and deaths, injuries, damaged structures, and used loot carry forward. **Save journey** stores district progress alongside party inventory and vendor stock. **Stage Editor → Load Bellmarch → NPCs and quest graph** opens the schedule, map location, and quest editors. Export through **File → Download JSON** or import the district there for another test.
 
+**Market Square is the visual reference for Bellmarch.** The game and editor share the square's timber storefronts, striped awnings, fountain, garden planters and lanterns. In the editor, use **Market lighting** to switch between daylight and dusk. **Test Scenario** uses the selected time, and a local battle keeps the light from exploration. The exploration **Market view** button and the battle **Reset view** return to the shared framing. Hide roofs to inspect the furnished shop.
+
+The square uses original procedural color, normal and roughness maps for paving, timber, plaster, roof tiles and dyed cloth. The digital embellishments reuse the kit's existing tactical walls and openings, and the game removes them when the underlying feature is destroyed. Existing kit assets supply the fountain and furniture. The digital roof surfaces, stalls and garden details are slated for tabletop reconciliation after this art pass.
+
 The demo starts with one playable district and a connected dungeon. The full story can grow into a large overworld by loading regions and local maps as the party travels. Each town, dungeon and entrance has a stable ID so revisits restore the same place and its changes.
 
 #### Story premise
