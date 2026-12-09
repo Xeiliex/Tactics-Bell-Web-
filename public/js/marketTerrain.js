@@ -517,6 +517,30 @@ function createHillsideGrid() {
   return grid;
 }
 
+function createPrologueRuinGrid() {
+  var grid = createHillsideGrid();
+  var niche = grid.market.features.find(feature => feature.name === 'Pantry door');
+  niche.name = 'Stillbell niche';
+  niche.hidden = true;
+  grid.market.loot = [
+    { id: 'ruin-tools', row: 4, col: 3, item: 'lockpick-kit' },
+    { id: 'stillbell-niche', row: 4, col: 4, item: 'stillbell' }
+  ];
+  grid.enemySpawns = [{ row: 1, col: 4 }, { row: 2, col: 4 }];
+  return grid;
+}
+
+function createAlderbrookGrid() {
+  var grid = createSeededTown(86);
+  var occupied = grid.playerSpawns.concat(grid.enemySpawns);
+  var road = grid.market.roads.find(entry => !entry.bridge &&
+    !occupied.some(spawn => spawn.row === entry.row && spawn.col === entry.col) &&
+    grid.findPath(grid.playerSpawns[0].row, grid.playerSpawns[0].col, entry.row, entry.col));
+  grid.market.civilians = [{ id: 'survivor-tomas', name: 'Tomas',
+    row: road.row, col: road.col, refuge: [grid.playerSpawns[0].row, grid.playerSpawns[0].col], escort: true }];
+  return grid;
+}
+
 function createRooftopGrid(includeGap = false) {
   var grid = new Grid(10);
   var ground = [], deck = [], farDeck = [];
