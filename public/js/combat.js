@@ -156,6 +156,7 @@ Combat.prototype.start = function () {
   this.buildTurnOrder();
   this.evacuateCivilians();
   this.state = COMBAT_STATE.PLAYER_SELECT;
+  if (this.onNewRound) { this.onNewRound(1); }
   this.advanceToCurrentUnit();
 };
 
@@ -633,9 +634,13 @@ Combat.prototype.doMove = function (unit, row, col) {
     row: row, col: col, fordRoll: roll });
   this.scene.clearHighlights();
   if (!success) {
-    this.state = COMBAT_STATE.PLAYER_ACTION;
-    this.ui.showActionMenu(unit);
     this.ui.showMessage(unit.name + ' failed the river check (d20: ' + roll + ') and stays on the bank.');
+    if (unit.hasActed) {
+      this.nextUnit();
+    } else {
+      this.state = COMBAT_STATE.PLAYER_ACTION;
+      this.ui.showActionMenu(unit);
+    }
     return;
   }
 
@@ -928,6 +933,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
   if (skill && skill.type === 'initiative' && (!this.pendingTurns().includes(target) ||
     Boolean(attacker.isEnemy) !== Boolean(target.isEnemy) || !this.canAttackFrom(attacker, target, skill))) return;
   var remoteAtStart = this.state === COMBAT_STATE.REMOTE_TURN;
+  var aiAtStart = this.state === COMBAT_STATE.ALLY_TURN || this.state === COMBAT_STATE.ENEMY_TURN;
   attacker.hiddenInBrush = false;
   var self  = this;
   this.state = COMBAT_STATE.EXECUTING;
@@ -1017,7 +1023,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
       self.nextUnit();
       return;
     }
-    if (skill && skill.type === 'initiative') {
+    if (aiAtStart || (skill && skill.type === 'initiative')) {
       self.nextUnit();
       return;
     }
@@ -1098,6 +1104,21 @@ Combat.prototype.runAITurn = function (unit) {
   });
   var skills = unit.skills.filter(function (skill) { return !skill.targetsAllies; }).concat(null);
 
+  function availableHeal() {
+    var heals = unit.skills.filter(function (skill) {
+      return skill.type === 'heal' && (!self.isEncounterSkill(skill) || !unit.encounterUsed);
+    });
+    var allies = self.units.filter(function (other) {
+      return Boolean(other.isEnemy) === Boolean(unit.isEnemy) && !other.civilian &&
+        other.isAlive() && other.hp / other.maxHp < 0.65;
+    }).sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; });
+    for (var ally of allies) {
+      var heal = heals.find(function (skill) { return self.canAttackFrom(unit, ally, skill); });
+      if (heal) return { target: ally, skill: heal };
+    }
+    return null;
+  }
+
   function availableAttack(tile) {
     for (var target of enemies) {
       var skill = skills.find(function (option) { return self.canAttackFrom(unit, target, option, tile); });
@@ -1106,6 +1127,8 @@ Combat.prototype.runAITurn = function (unit) {
     return null;
   }
 
+  var healing = availableHeal();
+  if (healing) { this.doAttack(unit, healing.target, healing.skill); return; }
   var attack = availableAttack();
   if (attack) { this.doEnemyAttack(unit, attack.target, attack.skill); return; }
 
@@ -1144,6 +1167,8 @@ Combat.prototype.runAITurn = function (unit) {
   destination.unit = unit;
   unit.hasMoved = true;
   this.scene.moveUnit(unit, function () {
+    var healing = availableHeal();
+    if (healing) { self.doAttack(unit, healing.target, healing.skill); return; }
     var next = availableAttack();
     if (next) self.doEnemyAttack(unit, next.target, next.skill);
     else self.nextUnit();
@@ -1355,7 +1380,10 @@ Combat.prototype.receiveRemoteAction = function (action) {
     if (!plan || newTile.unit) { this.nextUnit(); return; }
     unit.hasMoved = true;
     if (plan.special === 'ford' && (!Number.isInteger(action.fordRoll) || action.fordRoll < 1 ||
-        action.fordRoll > 20 || action.fordRoll + Math.floor(unit.spd / 2) < 12)) return;
+        action.fordRoll > 20 || action.fordRoll + Math.floor(unit.spd / 2) < 12)) {
+      if (unit.hasActed) this.nextUnit();
+      return;
+    }
     var ice = this._stressIce(unit, oldTile, plan.route);
     newTile = ice.route.at(-1);
     oldTile.unit  = null;

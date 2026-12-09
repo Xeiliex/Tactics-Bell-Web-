@@ -95,6 +95,7 @@ var game = (function () {
     if (!g.player) return;
     try {
       var data = { stage: g.stage, gold: g.gold || 0, stash: copyInventory(g.stash), supplyStock: g.supplyStock };
+      if (g.story) data.storyChapter = g.story._chapterIdx;
       if (g.district && !g.district.returnToEditor) {
         data.bellmarch = bellmarchCopy(g.district.state);
         data.bellmarch.story = !!g.story;
@@ -288,6 +289,10 @@ var game = (function () {
         g.gold  = save.gold || 0;
         g.stash = copyInventory(save.stash);
         g.supplyStock = save.supplyStock ?? null;
+        g.story = Number.isInteger(save.storyChapter) && save.storyChapter >= 0 &&
+          save.storyChapter < STORY_CHAPTERS.length ? new StoryManager(g) : null;
+        if (g.story) g.story._chapterIdx = save.storyChapter;
+        else if (save.bellmarch?.story) g.story = new StoryManager(g);
 
         if (save.party && save.party.length > 0) {
           g.partyConfig = save.party.map(function (m) {
@@ -605,7 +610,6 @@ var game = (function () {
 
     if ((isNewGame && g.story) || savedDistrict) {
       if (savedDistrict) {
-        g.story = savedDistrict.story ? new StoryManager(g) : null;
         [g.player,...g.allies].forEach((unit,index) => {
           if (Number.isFinite(g.partyConfig[index]?.hp)) unit.hp = g.partyConfig[index].hp;
         });
@@ -706,10 +710,7 @@ var game = (function () {
       weatherBadge.className = 'weather-' + g.weather.id;
     }
 
-    // 12. Start
-    g.combat.start();
-
-    // 12b. Attach story battle-event hook (fired at the start of each new round)
+    // 12. Attach story battle-event hook before combat starts.
     if (roundStarted) {
       g.combat.onNewRound = roundStarted;
     } else if (g.story) {
@@ -719,6 +720,7 @@ var game = (function () {
         if (lines) { g.ui.showBattleEventDialog(lines, null); }
       };
     }
+    g.combat.start();
 
     // 13. Battle is ready - no loading screen to dismiss
     return civilians;
@@ -800,9 +802,9 @@ var game = (function () {
       mergeBellmarchBattle(session.state,grid,members,civilians);
       flags.forEach(([member,player,ally]) => { member.isPlayer = player; member.isAlly = ally; member.bellmarchMoving = false; });
       if (!session.party.some(unit => unit.isAlive())) {
-        session.party[0].hp = 1;
         session.state.party = bellmarchCopy(session.scenario.district.entry);
       }
+      session.party.forEach(unit => { if (!unit.isAlive()) unit.hp = 1; });
       if (won) { session.state.cleared.market = true; g.gold += 15; }
       g.combat.closed = true;
       g.scene.dispose();
@@ -1102,7 +1104,17 @@ var game = (function () {
 
   function onRetry() {
     // Keep player level/EXP but reset HP and start the same stage again
-    g.player.restoreHp();
+    [g.player].concat(g.allies).forEach(function (unit, index) {
+      unit.restoreHp();
+      if (g.partyConfig && g.partyConfig[index]) g.partyConfig[index].hp = unit.hp;
+    });
+    g.stillbellTriggered = false;
+    if (g.story) {
+      var prefix = g.story._chapterIdx + '_';
+      Object.keys(g.story._battleEventsUsed).forEach(function (key) {
+        if (key.indexOf(prefix) === 0) delete g.story._battleEventsUsed[key];
+      });
+    }
     startBattle(false);
   }
 

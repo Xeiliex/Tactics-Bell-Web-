@@ -293,6 +293,7 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
         self._battleEventsUsed = {};
         var launchNext = function () {
           game.stage++;
+          game.saveProgress();
           game.ui.playCutscene(nextChapter.title, self._resolveLines(nextChapter.opening), function () {
             game.startBattle(false);
           });
