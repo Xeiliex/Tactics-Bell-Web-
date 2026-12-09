@@ -105,7 +105,143 @@ test('story battles progress from the ruin through Alderbrook to Bellmarch', () 
       window: {location:{search:''}},
       GameScene: function () { return new Proxy({}, {get: (_target, key) => key === 'engine' ? null : () => {}}); },
       BellmarchSession: function (_game, scenario) { this.scenario = scenario; this.open = () => {}; },
+      lightMarketSquare() {},
       setTimeout() {}
     });
   }
+});
+
+const storySource = ['world-npc', 'story', 'combat'].map(name =>
+  readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+const terrainSource = ['data', 'grid', 'marketTerrain'].map(name =>
+  readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+
+function run(script) {
+  vm.runInNewContext(storySource + '\n' + script, { assert });
+}
+
+test('Alderbrook victory records Tomas as saved when he survives', () => run(`
+  const game = {
+    stage: 2,
+    combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => true }] },
+    distributeExp: () => null,
+    awardBattleGold() {},
+    saveProgress() {},
+    ui: { playCutscene(_title, _lines, done) { done(); }, showVictoryScreen(_stage, _exp, _gold, next) { next(); } },
+    visitSupplyShop(done) { done(); },
+    startBattle() {}
+  };
+  game.npc = new NPCManager(game);
+  const story = new StoryManager(game);
+  story.restoreChapter(1);
+  story.onBattleVictory(0);
+  assert.equal(game.npc.getNPCState('survivor-tomas').saved, true);
+  assert.equal(game.npc.getNPCState('survivor-tomas').dead, false);
+`));
+
+test('Alderbrook victory records Tomas killed by the fire when he dies', () => run(`
+  const game = {
+    stage: 2,
+    combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => false }] },
+    distributeExp: () => null,
+    awardBattleGold() {},
+    saveProgress() {},
+    ui: { playCutscene(_title, _lines, done) { done(); }, showVictoryScreen(_stage, _exp, _gold, next) { next(); } },
+    visitSupplyShop(done) { done(); },
+    startBattle() {}
+  };
+  game.npc = new NPCManager(game);
+  const story = new StoryManager(game);
+  story.restoreChapter(1);
+  story.onBattleVictory(0);
+  assert.equal(game.npc.getNPCState('survivor-tomas').saved, false);
+  assert.equal(game.npc.getNPCState('survivor-tomas').dead, true);
+  assert.equal(game.npc.getNPCState('survivor-tomas').deathCause, 'Alderbrook fire');
+`));
+
+test('Chapter 2 victory sets Bellmarch stakes and enters the district for Chapter 3', () => run(`
+  const game = {
+    stage: 3,
+    combat: { units: [] },
+    npc: new NPCManager(null),
+    distributeExp: () => null,
+    awardBattleGold() {},
+    saveProgress() {},
+    enterStoryBellmarch() { this.enteredBellmarch = true; },
+    ui: { playCutscene(_title, _lines, done) { done(); }, showVictoryScreen(_stage, _exp, _gold, next) { next(); } },
+    visitSupplyShop(done) { done(); }
+  };
+  game.npc.game = game;
+  const story = new StoryManager(game);
+  story.restoreChapter(2);
+  story.onBattleVictory(0);
+  assert.equal(game.bellmarchStakesKnown, true);
+  assert.equal(game.enteredBellmarch, true);
+  assert.equal(story.getChapterIndex(), 3);
+`));
+
+test('Sareth reveals her origin only after Bellmarch stakes are known', () => run(`
+  const game = { bellmarchStakesKnown: false };
+  const npc = new NPCManager(game);
+  game.npc = npc;
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'campfire');
+  game.bellmarchStakesKnown = true;
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'origin-reveal');
+  npc.getDialogueNode('ally-sareth','origin-reveal');
+  npc.recordChoice('ally-sareth',1);
+  assert.equal(npc.getNPCState('ally-sareth').originRevealed, undefined);
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'origin-reveal');
+  npc.getDialogueNode('ally-sareth','origin-reveal');
+  npc.recordChoice('ally-sareth',0);
+  assert.equal(npc.getNPCState('ally-sareth').originRevealed, true);
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'campfire');
+`));
+
+test('combat Stillbell trigger chimes once when Alina is critically wounded', () => run(`
+  let messages = 0;
+  const combat = new Combat({}, [], {}, { showMessage() { messages++; } }, null, null);
+  const alina = { isPlayer: true, hpRatio: () => 0.2 };
+  assert.equal(combat._tryTriggerStillbell(alina), true);
+  assert.equal(combat._tryTriggerStillbell(alina), false);
+  assert.equal(messages, 1);
+`));
+
+test('prologue uses the marked hillside variant for its ruin map', () => {
+  vm.runInNewContext(terrainSource + `
+    const grid = createHillsideGrid('prologue');
+    assert.equal(grid.size, 12);
+    assert.equal(grid.market.variant, 'prologue');
+    assert.equal(grid.getTile(1, 2).terrain, TERRAIN.FOREST);
+  `, { assert });
+});
+
+test('Bellmarch camp dialogue and supplies controls remain independent', () => {
+  const html = readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  assert.equal((html.match(/id="bellmarch-camp"/g) || []).length, 1);
+  assert.equal((html.match(/id="bellmarch-camp-supplies"/g) || []).length, 1);
+  const uiSource = readFileSync(path.join(__dirname, '../public/js/bellmarchUI.js'), 'utf8');
+  vm.runInNewContext(uiSource + `
+    const elements = {};
+    const talkButton = { dataset: { campNpc: 'ally-sareth' } };
+    const find = id => elements[id] ||= {
+      hidden: true, replaceChildren() {}, setAttribute(name, value) { this[name] = value; },
+      querySelectorAll() { return [talkButton]; }
+    };
+    document.getElementById = find;
+    let talked, shops = 0;
+    const session = Object.create(BellmarchSession.prototype);
+    session.scenario = { district: { anchors: {} } };
+    session.game = { visitSupplyShop() { shops++; } };
+    session.renderParty = () => {};
+    session.talkAtCamp = npc => { talked = npc; };
+    session.bind();
+    find('bellmarch-camp').onclick({ currentTarget: find('bellmarch-camp') });
+    assert.equal(find('bellmarch-camp-party').hidden, false);
+    assert.equal(find('bellmarch-camp')['aria-expanded'], 'true');
+    talkButton.onclick();
+    assert.equal(talked, 'ally-sareth');
+    assert.equal(shops, 0);
+    find('bellmarch-camp-supplies').onclick();
+    assert.equal(shops, 1);
+  `, { assert, document: {}, Option: function () {} });
 });

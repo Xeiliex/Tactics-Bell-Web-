@@ -423,9 +423,10 @@ var HILLSIDE_AREA_OFFSETS = new Map([
   ['Cave', [0, 0, -1]]
 ]);
 
-function createHillsideGrid() {
+function createHillsideGrid(variant) {
   var grid = new Grid(12);
   var market = { roads: [], floors: [], features: [], loot: [], areas: [], links: [], losses: {} };
+  market.variant = variant || 'default';
   var outdoor = [];
   for (var row = 1; row <= 6; row++) {
     for (var col = 1; col <= 6; col++) outdoor.push([row, col]);
@@ -451,6 +452,11 @@ function createHillsideGrid() {
     }
   }
   [[1,1],[2,6],[3,6]].forEach(function ([r, c]) { grid.tiles[r][c].terrain = TERRAIN.FOREST; });
+  if (variant === 'prologue') {
+    [[1,2],[2,1],[2,5],[3,1],[3,6],[4,1]].forEach(function ([r,c]) {
+      grid.tiles[r][c].terrain = TERRAIN.FOREST;
+    });
+  }
   [[6,1],[6,3],[6,4],[6,5],[6,6]].forEach(function ([r, c]) {
     grid.tiles[r][c].terrain = TERRAIN.MOUNTAIN;
   });
@@ -518,7 +524,7 @@ function createHillsideGrid() {
 }
 
 function createPrologueRuinGrid() {
-  var grid = createHillsideGrid();
+  var grid = createHillsideGrid('prologue');
   var niche = grid.market.features.find(feature => feature.name === 'Pantry door');
   niche.name = 'Stillbell niche';
   niche.hidden = true;

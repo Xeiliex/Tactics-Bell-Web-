@@ -72,7 +72,42 @@ function Combat(grid, units, scene, ui, onVictory, onDefeat, weather) {
   // Callback fired whenever this client takes an action, so game.js can relay it
   // to the opponent.  Signature: fn(actionObject).
   this.onActionTaken = null;
+  this._stillbellTriggered = false;
 }
+
+function playStillbellChime() {
+  var AudioContextType = typeof AudioContext !== 'undefined' ? AudioContext :
+    (typeof webkitAudioContext !== 'undefined' ? webkitAudioContext : null);
+  if (!AudioContextType) return false;
+  try {
+    var audio = new AudioContextType();
+    if (audio.state === 'suspended') audio.resume().catch(function () {});
+    [55, 82.4, 110].forEach(function (frequency, index) {
+      var start = audio.currentTime + 0.025;
+      var tone = audio.createOscillator();
+      var gain = audio.createGain();
+      tone.type = 'sine';
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.055 / (index + 1), start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 2.2);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 2.2);
+    });
+    setTimeout(function () { audio.close().catch(function () {}); }, 2400);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+Combat.prototype._tryTriggerStillbell = function (unit) {
+  if (this._stillbellTriggered || !unit?.isPlayer || unit.hpRatio() > 0.25) return false;
+  this._stillbellTriggered = true;
+  playStillbellChime();
+  this.ui.showMessage('A deep bronze note rolls from the Stillbell.');
+  return true;
+};
 
 var WEAPON_SCHOOL = {
   PHYSICAL: 'physical',
@@ -170,6 +205,7 @@ Combat.prototype.advanceToCurrentUnit = function () {
   if (standingTile && standingTile.fire && unit.isAlive()) {
     statusMsgs.push(unit.name + ' took ' + unit.takeDamage(3) + ' damage from the fire.');
   }
+  this._tryTriggerStillbell(unit);
   statusMsgs.forEach(function (msg) { self.ui.showMessage(msg); });
   this._refreshTurnOrder();
   var local = this.localPlayerIndices === null ? !unit.isEnemy && !unit.isAlly :
@@ -970,6 +1006,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
         (result.cover ? ' Target had cover.' : '') + self._applyMarketImpact(attacker, result));
     } else {
       var dealt = target.takeDamage(result.damage);
+      self._tryTriggerStillbell(target);
       var critLabel = result.crit ? ' ✦CRITICAL✦' : '';
       var color = result.crit ? '#FFD700' : (skillType === 'magic' ? '#BB86FC' : '#FF6B9D');
       self.ui.showFloatingNumber(target, (result.crit ? '★' : '-') + dealt, color);
@@ -1156,6 +1193,7 @@ Combat.prototype._tryMountainCounter = function (attacker, defender) {
   if (!tile || tile.terrain !== TERRAIN.MOUNTAIN || Math.random() >= 0.30) return;
   var counterDamage = Math.max(1, Math.round((defender.atk || 1) * 0.5));
   var dealt = attacker.takeDamage(counterDamage);
+  this._tryTriggerStillbell(attacker);
   this.ui.showFloatingNumber(attacker, '-' + dealt, '#78909C');
   this.ui.showMessage(defender.name + ' counter-attacked from the mountain for ' + dealt + ' damage!');
 };
