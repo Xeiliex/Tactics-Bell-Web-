@@ -412,6 +412,16 @@ var WORLD_NPCS = {
           { text: 'You do not have to face this alone.', next: null },
           { text: 'Keep your wicked charm. I will keep my guard up.', next: null }
         ]
+      },
+      'tomas-saved': {
+        speaker: 'Vespera',
+        text: 'Tomas made it out. Perhaps there is room in this little band for one more miracle.',
+        choices: [{ text: 'You helped save him.', next: 'cracked-armor' }]
+      },
+      'tomas-dead': {
+        speaker: 'Vespera',
+        text: 'Tomas did not make it. I know what it is to be left behind in a fire. Do not mistake my silence for indifference.',
+        choices: [{ text: 'You do not have to face this alone.', next: 'cracked-armor' }]
       }
     },
     state: { visited: false, choices: {} },
@@ -447,6 +457,16 @@ var WORLD_NPCS = {
         choices: [
           { text: 'Then stand with us.', next: null }
         ]
+      },
+      'tomas-saved': {
+        speaker: 'Ser Garren',
+        text: 'Tomas is alive. Alderbrook has already taken enough from us; I will see that he reaches safer ground.',
+        choices: [{ text: 'Your oath still matters.', next: 'oath' }]
+      },
+      'tomas-dead': {
+        speaker: 'Ser Garren',
+        text: 'I failed to bring Tomas out of the fire. I will carry that failure, and do better by the people who still need us.',
+        choices: [{ text: 'Your oath still matters.', next: 'oath' }]
       }
     },
     state: { visited: false, choices: {} }
@@ -527,6 +547,11 @@ NPCManager.prototype.getOpeningNode = function (npcId) {
     state.originRevealed = true;
     return 'origin-reveal';
   }
+  var tomas = this.getNPCState('survivor-tomas');
+  if (state && !state.visited && tomas?.saved && !tomas.dead &&
+      ['ally-garren', 'ally-vespera'].includes(npcId)) return 'tomas-saved';
+  if (state && !state.visited && tomas?.dead &&
+      ['ally-garren', 'ally-vespera'].includes(npcId)) return 'tomas-dead';
   return this.getNPC(npcId)?.firstMeet || null;
 };
 
@@ -625,6 +650,17 @@ NPCManager.prototype.saveState = function () {
  */
 NPCManager.prototype.loadState = function (savedState) {
   if (savedState && savedState.npcState) {
-    this.npcState = savedState.npcState;
+    for (var npcId in WORLD_NPCS) {
+      if (!WORLD_NPCS.hasOwnProperty(npcId)) continue;
+      var saved = savedState.npcState[npcId] || {};
+      this.npcState[npcId] = Object.assign({
+        visited: false,
+        currentNode: WORLD_NPCS[npcId].firstMeet,
+        choices: {},
+        saved: false,
+        dead: false
+      }, saved);
+      this.npcState[npcId].choices = saved.choices || {};
+    }
   }
 };

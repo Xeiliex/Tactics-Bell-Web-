@@ -88,6 +88,14 @@ BellmarchSession.prototype.bind = function () {
     this.selection = new Set(this.party.flatMap((unit,index) => unit.isAlive() ? [index] : []));
     this.renderParty();
   };
+  find('bellmarch-camp').onclick = event => {
+    var party = find('bellmarch-camp-party');
+    party.hidden = !party.hidden;
+    event.currentTarget.setAttribute('aria-expanded',String(!party.hidden));
+  };
+  find('bellmarch-camp-party').querySelectorAll('[data-camp-npc]').forEach(button => {
+    button.onclick = () => this.talkAtCamp(button.dataset.campNpc);
+  });
   find('bellmarch-save').onclick = () => {
     if (this.returnToEditor) this.message('Editor playtest progress stays in this session.');
     else { this.game.saveProgress(); this.message('Bellmarch progress saved.'); }
@@ -135,6 +143,18 @@ BellmarchSession.prototype.renderParty = function () {
     };
     return button;
   }));
+};
+
+BellmarchSession.prototype.talkAtCamp = function (npcId) {
+  if (this.paused || !this.game.npc || !this.game.npc.getNPC(npcId)) return;
+  this.paused = true;
+  this.armBell();
+  showNPCDialogue(this.game.ui,this.game.npc,npcId,() => {
+    this.game.ui.showScreen('screen-bellmarch');
+    this.paused = false;
+    this.lastTick = performance.now();
+    this.refresh();
+  });
 };
 
 BellmarchSession.prototype.clickTile = function (row,col) {
