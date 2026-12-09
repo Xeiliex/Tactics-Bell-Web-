@@ -815,7 +815,7 @@ var game = (function () {
     }
     var participants = members.map(entry => entry.member);
     civilians = _mountBattle(participants.concat(enemies),() => returnToTown(true),() => returnToTown(false),
-      undefined,{focus:grid.market.marketSquare?.focus || trigger,time:session.state.minute % BELLMARCH_DAY,party:participants});
+      function () {},{focus:grid.market.marketSquare?.focus || trigger,time:session.state.minute % BELLMARCH_DAY,party:participants});
   }
 
   function playEditorScenario(scenario, returnToEditor, campaignStage) {
