@@ -453,6 +453,14 @@ NPCManager.prototype.getNPCState = function (npcId) {
   return this.npcState[npcId] || null;
 };
 
+NPCManager.prototype.markNPCSaved = function (npcId) {
+  this.npcState[npcId] = Object.assign(this.npcState[npcId] || {}, { saved: true, dead: false });
+};
+
+NPCManager.prototype.markNPCDead = function (npcId, cause) {
+  this.npcState[npcId] = Object.assign(this.npcState[npcId] || {}, { saved: false, dead: true, cause: cause });
+};
+
 /**
  * Get NPC by ID.
  * @param {string} npcId

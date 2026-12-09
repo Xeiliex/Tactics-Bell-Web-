@@ -259,7 +259,7 @@ StoryManager.prototype._playOpeningCutscene = function () {
  * Called instead of the regular onVictory when story mode is active.
  * @param {number} expGained
  */
-StoryManager.prototype.onBattleVictory = function (expGained) {
+StoryManager.prototype.onBattleVictory = function (expGained, loot) {
   var self    = this;
   var game    = this.game;
   var chapter = this._currentChapter();
@@ -284,11 +284,18 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
   };
 
   doLevelUp(function () {
-    doClosingCutscene(function () {
+    game.ui.showVictoryScreen(game.stage, expGained, 0, function () {
+      doClosingCutscene(function () {
       var skipShop = !!(chapter && chapter.skipShopAfter);
       self._chapterIdx++;
       var nextChapter = STORY_CHAPTERS[self._chapterIdx];
 
+      if (self._chapterIdx === 3) {
+        game.bellmarchStakesKnown = true;
+        game.stage++;
+        game.openBellmarch();
+        return;
+      }
       if (nextChapter) {
         self._battleEventsUsed = {};
         var launchNext = function () {
@@ -312,7 +319,8 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
           game.onBackToTitle();
         });
       }
-    });
+      });
+    }, null, game.onBackToTitle, null, loot);
   });
 };
 

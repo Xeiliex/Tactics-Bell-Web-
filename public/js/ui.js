@@ -1188,7 +1188,7 @@ GameUI.prototype.showLevelUpScreen = function (unit, gains, onContinue) {
 
 // ─── Victory / defeat screens ─────────────────────────────────────────────────
 
-GameUI.prototype.showVictoryScreen = function (stage, expGained, goldEarned, onNext, onManageParty, onMenu, onShop) {
+GameUI.prototype.showVictoryScreen = function (stage, expGained, goldEarned, onNext, onManageParty, onMenu, onShop, loot) {
   var details = 'Stage ' + stage + ' cleared!';
   if (expGained !== null && expGained !== undefined) {
     details += '<br>✨ EXP gained: <b style="color:var(--gold)">' + expGained + '</b>';
@@ -1197,6 +1197,15 @@ GameUI.prototype.showVictoryScreen = function (stage, expGained, goldEarned, onN
     details += '<br>💰 Gold earned: <b style="color:var(--gold)">' + goldEarned + '</b>';
   }
   document.getElementById('victory-details').innerHTML = details;
+  if (loot) {
+    var summary = document.createElement('div');
+    summary.textContent = 'Enemy loot: ' + loot.gold + ' gold' +
+      (loot.items.length ? ' · ' + loot.items.map(function (id) {
+        var item = game.loot.getItem(id);
+        return item ? item.name : id;
+      }).join(', ') : ' · no items');
+    document.getElementById('victory-details').appendChild(summary);
+  }
 
   this.showScreen('screen-victory');
   anime({ targets: '.result-icon', rotate: [-15, 15], loop: true, direction: 'alternate', duration: 800 });
