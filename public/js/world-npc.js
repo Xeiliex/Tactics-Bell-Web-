@@ -387,7 +387,9 @@ var WORLD_NPCS = {
     },
     state: { visited: false, choices: {} },
     onChoice: {
-      // Could affect party morale or story flags
+      'Tell me everything': function (game) {
+        game.npc.getNPCState('ally-sareth').originRevealed = true;
+      }
     }
   },
 
@@ -554,7 +556,6 @@ NPCManager.prototype.getOpeningNode = function (npcId) {
   var state = this.getNPCState(npcId);
   if (npcId === 'ally-sareth' && this.game.bellmarchStakesKnown &&
       state && !state.originRevealed) {
-    state.originRevealed = true;
     return 'origin-reveal';
   }
   var tomas = this.getNPCState('survivor-tomas');

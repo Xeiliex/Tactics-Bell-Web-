@@ -73,9 +73,17 @@ test('Chapter 2 victory sets Bellmarch stakes and enters the district for Chapte
 test('Sareth reveals her origin only after Bellmarch stakes are known', () => run(`
   const game = { bellmarchStakesKnown: false };
   const npc = new NPCManager(game);
+  game.npc = npc;
   assert.equal(npc.getOpeningNode('ally-sareth'), 'campfire');
   game.bellmarchStakesKnown = true;
   assert.equal(npc.getOpeningNode('ally-sareth'), 'origin-reveal');
+  npc.getDialogueNode('ally-sareth','origin-reveal');
+  npc.recordChoice('ally-sareth',1);
+  assert.equal(npc.getNPCState('ally-sareth').originRevealed, undefined);
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'origin-reveal');
+  npc.getDialogueNode('ally-sareth','origin-reveal');
+  npc.recordChoice('ally-sareth',0);
+  assert.equal(npc.getNPCState('ally-sareth').originRevealed, true);
   assert.equal(npc.getOpeningNode('ally-sareth'), 'campfire');
 `));
 
