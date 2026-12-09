@@ -918,6 +918,7 @@ var game = (function () {
         var tile = move.value === '' ? null : setup.grid.getTileAtPosition(...move.value.split(',').map(Number));
         if (!tile) return;
         g.combat.selectUnit(unit);
+        g.combat.beginMove(unit);
         g.combat.handleTileClick(tile.row, tile.col);
         move.hidden = true;
       };
