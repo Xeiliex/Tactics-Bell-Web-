@@ -294,12 +294,14 @@ StoryManager.prototype.onBattleVictory = function (expGained, loot) {
         game.bellmarchStakesKnown = true;
         game.stage++;
         game.openBellmarch();
+        game.saveProgress();
         return;
       }
       if (nextChapter) {
         self._battleEventsUsed = {};
         var launchNext = function () {
           game.stage++;
+          game.saveProgress();
           game.ui.playCutscene(nextChapter.title, self._resolveLines(nextChapter.opening), function () {
             game.startBattle(false);
           });

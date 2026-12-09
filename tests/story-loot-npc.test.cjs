@@ -38,3 +38,74 @@ test('equipment moves between inventory and slots and changes stats without stac
     assert.equal(unit.inventory[0], 'raider-blade');
   `, {assert});
 });
+
+test('story battles progress from the ruin through Alderbrook to Bellmarch', () => {
+  const scripts = ['story', 'world-npc', 'bellmarch', 'game']
+    .map(name => readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+  for (const survives of [true, false]) {
+    const saves = new Map();
+    vm.runInNewContext(source + scripts + `
+      Combat = function (_grid, units, _scene, _ui, onVictory) {
+        this.units = units; this.onVictory = onVictory; this.start = () => {};
+      };
+      game.ui = {
+        playCutscene: (_title, _lines, done) => done(),
+        showBattleScreen() {}, setStageNumber() {}, setTurnNumber() {}, showMessage() {},
+        renderPartyPanel() {}, showCollateral() {}, showLevelUpScreen: (_unit, _gains, done) => done(),
+        showVictoryScreen: (_stage, _exp, _gold, next, _manage, _menu, _shop, loot) => {
+          assert.ok(loot.gold > 0);
+          game.next = next;
+        }
+      };
+      game.npc = new NPCManager(game);
+      game.partyConfig = [{name:'Alina', race:'human', classId:'warrior'}];
+      game.story = new StoryManager(game);
+      game.visitSupplyShop = done => done();
+      game.story.startStory(0);
+      assert.equal(game.weather.id, 'rain');
+      assert.equal(game.allies.length, 0);
+      assert.equal(game.enemies.length, 2);
+      assert.ok(game.enemies.every(enemy => enemy.name === 'Ruin crawler'));
+      game.enemies.forEach(enemy => enemy.hp = 0);
+      game.combat.onVictory(0);
+      assert.ok(game.player.inventory.includes('stillbell'));
+      game.next();
+      assert.equal(game.story._chapterIdx, 1);
+      assert.equal(game.allies.map(unit => unit.name).join(','), 'Sareth,Ser Garren');
+      assert.equal(game.enemies.length, 3);
+      const tomas = game.combat.units.find(unit => unit.civilian?.id === 'survivor-tomas');
+      assert.ok(tomas);
+      game.allies[0].inventory.push('raider-blade');
+      assert.equal(equipInventoryItem(game, game.allies[0], 'raider-blade'), true);
+      if (!survives) tomas.hp = 0;
+      game.enemies.forEach(enemy => enemy.hp = 0);
+      game.combat.onVictory(0);
+      assert.equal(game.npc.getNPCState('survivor-tomas').saved, survives);
+      game.next();
+      const saved = JSON.parse(JSON.parse(atob(saves.get('tactics-bell-save'))).d);
+      assert.equal(saved.storyChapter, 2);
+      assert.equal(saved.party[1].equipped.weapon_r, 'raider-blade');
+      assert.equal(saved.npc.npcState['survivor-tomas'].saved, survives);
+      assert.equal(game.story._chapterIdx, 2);
+      assert.equal(game.allies[2].name, 'Vespera');
+      assert.equal(game.allies[0].equipped.weapon_r, 'raider-blade');
+      assert.ok(game.allies[2].skills.some(skill => skill.id === 'fireball'));
+      assert.equal(game.grid.tiles.flat().filter(tile => tile.fire).length, 3);
+      game.enemies.forEach(enemy => enemy.hp = 0);
+      game.combat.onVictory(0);
+      game.next();
+      assert.equal(game.story._chapterIdx, 3);
+      assert.equal(game.bellmarchStakesKnown, true);
+      assert.ok(game.district);
+      assert.equal(game.district.scenario.district.npcs.some(npc => npc.id === 'survivor-tomas'), survives);
+    `, {
+      assert, survives, saves, URLSearchParams, TextEncoder, btoa, atob, GRAPHICS_QUALITY:'low',
+      localStorage: {setItem: (key, value) => saves.set(key, value)},
+      document: {readyState:'loading', addEventListener() {}, getElementById() { return null; }},
+      window: {location:{search:''}},
+      GameScene: function () { return new Proxy({}, {get: (_target, key) => key === 'engine' ? null : () => {}}); },
+      BellmarchSession: function (_game, scenario) { this.scenario = scenario; this.open = () => {}; },
+      setTimeout() {}
+    });
+  }
+});

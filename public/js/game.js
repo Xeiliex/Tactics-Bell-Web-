@@ -96,7 +96,8 @@ var game = (function () {
     if (!g.player) return;
     try {
       var data = { stage: g.stage, gold: g.gold || 0, stash: copyInventory(g.stash), supplyStock: g.supplyStock,
-        npc: g.npc?.saveState(), bellmarchStakesKnown: !!g.bellmarchStakesKnown };
+        npc: g.npc?.saveState(), bellmarchStakesKnown: !!g.bellmarchStakesKnown,
+        storyChapter: g.story ? g.story._chapterIdx : null };
       if (g.district && !g.district.returnToEditor) {
         data.bellmarch = bellmarchCopy(g.district.state);
         data.bellmarch.story = !!g.story;
@@ -296,6 +297,8 @@ var game = (function () {
         g.npc = new NPCManager(g);
         g.npc.loadState(save.npc);
         g.bellmarchStakesKnown = !!save.bellmarchStakesKnown;
+        g.story = Number.isInteger(save.storyChapter) ? new StoryManager(g) : null;
+        if (g.story) g.story._chapterIdx = save.storyChapter;
 
         if (save.party && save.party.length > 0) {
           g.partyConfig = save.party.map(function (m) {
@@ -590,7 +593,12 @@ var game = (function () {
       ];
       storyAllies.slice(0, chapterIdx === 0 ? 0 : chapterIdx === 1 ? 2 : 3).forEach(function (preset, index) {
         var existing = previousAllies.find(unit => unit.name === preset.name);
-        var member = existing || createPartyMember(Object.assign({ isAlly: true, level: g.player.level }, preset));
+        var savedMember = g.partyConfig[index + 1];
+        var member = existing || createPartyMember(Object.assign({ isAlly: true, level: g.player.level },
+          preset, savedMember && savedMember.name === preset.name ? savedMember : {}));
+        if (!existing && savedMember?.name === preset.name && Number.isFinite(savedMember.hp)) {
+          member.hp = Math.min(member.maxHp, savedMember.hp + Math.floor(member.maxHp * 0.5));
+        }
         if (existing) member.hp = Math.min(member.maxHp, member.hp + Math.floor(member.maxHp * 0.5));
         g.allies.push(member);
         g.partyConfig[index + 1] = Object.assign({}, preset);
@@ -651,10 +659,18 @@ var game = (function () {
       { race: chapterIdx === 0 ? 'beastkin' : 'human', classId: 'warrior',
         name: chapterIdx === 0 ? 'Ruin crawler' : 'Valen raider', emoji: '⚔️', mr: .4, mg: .2, mb: .2 }
     ] : _getEnemyTeamForStage(g.stage);
-    var numEnemies = Math.min(enemyTeam.length, 2 + Math.floor(g.stage / 2));
+    var numEnemies = g.story && chapterIdx <= 2 ? (chapterIdx === 0 ? 2 : 3) :
+      Math.min(enemyTeam.length, 2 + Math.floor(g.stage / 2));
     g.enemies = [];
     for (var e = 0; e < numEnemies; e++) {
-      g.enemies.push(createEnemy(enemyTeam[e % enemyTeam.length], g.stage));
+      var enemy = createEnemy(enemyTeam[e % enemyTeam.length], g.stage);
+      if (g.story && chapterIdx === 0) {
+        enemy.hp = enemy.maxHp = 24;
+        enemy.atk = 9;
+        enemy.def = 4;
+        enemy.spd = 6;
+      }
+      g.enemies.push(enemy);
     }
     if (g.story && chapterIdx === 2) {
       g.grid.market.civilians = [];
@@ -777,6 +793,8 @@ var game = (function () {
     }
     var errors = validateBellmarch(scenario);
     if (errors.length) throw new Error(errors.join(' · '));
+    if (g.combat) g.combat.closed = true;
+    if (g.scene) { g.scene.dispose(); g.scene = null; }
     g.district?.close();
     g.district = new BellmarchSession(g,scenario,saved);
     g.district.returnToEditor = returnToEditor;
@@ -1085,6 +1103,9 @@ var game = (function () {
     var loot = awardEnemyLoot();
     // In story mode the StoryManager handles EXP, level-up, and cutscenes
     if (g.story) {
+      if (g.story._chapterIdx === 0 && !g.player.inventory.includes('stillbell')) {
+        g.player.inventory.push('stillbell');
+      }
       if (g.story._chapterIdx === 1) {
         var tomas = g.combat.units.find(unit => unit.civilian?.id === 'survivor-tomas');
         if (tomas && tomas.isAlive()) g.npc.markNPCSaved('survivor-tomas');

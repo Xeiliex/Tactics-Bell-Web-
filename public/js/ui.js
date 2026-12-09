@@ -162,10 +162,10 @@ GameUI.prototype.showCreateScreen = function () {
   // Initialise partyConfig if this is a fresh visit
   if (!game.partyConfig) {
     game.partyConfig = [{
-      name: 'Hero', race: null, classId: null, backgroundId: null, colorId: 'default', gender: 'male',
+      name: game.story ? 'Alina' : 'Hero', race: null, classId: null, backgroundId: null, colorId: 'default', gender: game.story ? 'female' : 'male',
       hairStyle: 'none', hairColor: 'dark'
     }];
-    for (var pi = 0; pi < 2 && pi < ALLY_PRESETS.length; pi++) {
+    for (var pi = 0; !game.story && pi < 2 && pi < ALLY_PRESETS.length; pi++) {
       var p = ALLY_PRESETS[pi];
       // Pre-assign a default background ('soldier') so the background wizard
       // step is pre-selected for ally members and the Next button is never
@@ -234,7 +234,7 @@ GameUI.prototype._renderWizardStep = function () {
 
   // Member label
   var memberLabel = document.getElementById('wizard-member-label');
-  if (memberLabel) memberLabel.textContent = mmeta.label;
+  if (memberLabel) memberLabel.textContent = game.story ? '⚔ HERO' : mmeta.label;
 
   // Step title & subtitle
   var stepTitle = document.getElementById('wizard-step-title');

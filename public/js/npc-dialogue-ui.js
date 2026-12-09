@@ -78,7 +78,7 @@ function showSupplyShop(game, onClose) {
       button('Buy ' + worldItemName(item) + ' · ' + offer.price + ' gold · ' + stock + ' left',
         () => { buySupply(game, unit, item); render(); }, stock < 1 || game.gold < offer.price);
     });
-    for (var item of new Set(unit.inventory)) {
+    for (let item of new Set(unit.inventory)) {
       button('Stash ' + worldItemName(item), () => { transferSupply(unit.inventory, game.stash, item); render(); });
       var gear = game.loot && game.loot.getItem(item);
       if (gear && gear.slot) {
@@ -90,7 +90,7 @@ function showSupplyShop(game, onClose) {
       button('Unequip ' + (gear ? gear.name : unit.equipped[slot]),
         () => { unequipInventoryItem(game, unit, slot); render(); });
     });
-    for (var item of new Set(game.stash)) {
+    for (let item of new Set(game.stash)) {
       button('Withdraw ' + worldItemName(item), () => { transferSupply(game.stash, unit.inventory, item); render(); });
     }
     button('Leave shop', onClose);
