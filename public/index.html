@@ -7,6 +7,7 @@
   <!-- Fonts are vendored locally — no CDN required -->
   <link rel="stylesheet" href="vendor/fonts.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/workspace.css" />
 </head>
 <body>
 
@@ -40,89 +41,58 @@
     </div>
   </div>
 
-  <!-- ══════════════ TITLE SCREEN ══════════════ -->
-  <div id="screen-title" class="screen active">
-    <div class="fantasy-bg">
-      <div class="fantasy-particles"></div>
-      <!-- Bell Tower with Camera Effects -->
-      <div class="bell-tower-container">
-        <div class="bell-tower">
-          <div class="tower-base"></div>
-          <div class="tower-body">
-            <div class="tower-window">
-              <div class="bell-hanger">
-                <div class="bell-rope bell-rope-1"></div>
-                <div class="bell bell-1">🔔</div>
-              </div>
-              <div class="bell-hanger">
-                <div class="bell-rope bell-rope-2"></div>
-                <div class="bell bell-2">🔔</div>
-              </div>
-              <div class="bell-hanger">
-                <div class="bell-rope bell-rope-3"></div>
-                <div class="bell bell-3">🔔</div>
-              </div>
-            </div>
-            <div class="tower-roof">
-              <div class="roof-peak"></div>
-            </div>
-          </div>
-        </div>
-      </div>
+  <main id="screen-title" class="screen active">
+    <div class="title-content">
+      <h1>Tactics Bell</h1>
+      <p>Turn-based battles in destructible towns.</p>
+      <nav class="title-menu" aria-label="Main menu">
+        <a class="workspace-control workspace-primary" href="#editor">Stage Editor <span aria-hidden="true">↗</span></a>
+        <button class="workspace-control" id="btn-quick-match" type="button">Quick Battle</button>
+        <button class="workspace-control" id="btn-story-mode" type="button">Story Mode</button>
+        <button class="workspace-control workspace-primary" id="btn-bellmarch" type="button">Explore Bellmarch</button>
+        <a class="workspace-control" href="street-lab/index.html">Street Lab</a>
+        <button class="workspace-control" id="btn-new-game" type="button">Custom Campaign</button>
+        <button class="workspace-control" id="btn-multiplayer" type="button">Multiplayer</button>
+        <button class="workspace-control hidden" id="btn-continue-game" type="button">Resume Journey</button>
+      </nav>
+      <button class="workspace-control title-graphics" id="btn-gfx-toggle" type="button">Graphics · High</button>
     </div>
-    <div class="fantasy-content">
-        <div class="fantasy-header">
-          <div class="fantasy-title">
-            <span class="fantasy-bell-symbol">🔔</span>
-            TACTICS BELL
-            <span class="fantasy-bell-symbol">🔔</span>
-          </div>
-          <div class="fantasy-subtitle">Strategic Fantasy Combat</div>
-          <div class="fantasy-tagline">Where Magical Bells Shape the Battlefield</div>
-        </div>
+  </main>
 
-        <div class="fantasy-menu">
-          <div class="fantasy-menu-item">
-            <div class="fantasy-menu-icon">⚔️</div>
-            <div class="fantasy-menu-title">Custom Campaign</div>
-            <div class="fantasy-menu-desc">Forge your legend with custom heroes and magical artifacts</div>
-            <button class="fantasy-btn-primary" id="btn-new-game">Begin Quest</button>
-          </div>
-
-          <div class="fantasy-menu-item">
-            <div class="fantasy-menu-icon">📜</div>
-            <div class="fantasy-menu-title">Story Mode</div>
-            <div class="fantasy-menu-desc">Embark on the epic tale of the enchanted bells</div>
-            <button class="fantasy-btn-primary" id="btn-story-mode">Start Story</button>
-          </div>
-
-          <div class="fantasy-menu-item">
-            <div class="fantasy-menu-icon">🏹</div>
-            <div class="fantasy-menu-title">Quick Battle</div>
-            <div class="fantasy-menu-desc">Test your skills in instant magical combat</div>
-            <button class="fantasy-btn-primary" id="btn-quick-match">Quick Match</button>
-          </div>
-
-          <div class="fantasy-menu-item">
-            <div class="fantasy-menu-icon">🌐</div>
-            <div class="fantasy-menu-title">Multiplayer Arena</div>
-            <div class="fantasy-menu-desc">Challenge other mages in online tactical warfare</div>
-            <button class="fantasy-btn-primary" id="btn-multiplayer">Enter Arena</button>
-          </div>
-        </div>
-
-        <div class="fantasy-footer">
-          <div class="fantasy-continue">
-            <button class="fantasy-btn-secondary hidden" id="btn-continue-game">Resume Journey</button>
-          </div>
-          <div class="fantasy-info">
-            <div class="fantasy-version">Version 1.0.0 | Engine: Babylon.js 7.0</div>
-            <button class="fantasy-gfx-toggle" id="btn-gfx-toggle" title="Toggle graphics quality">High Magic</button>
-          </div>
-        </div>
+  <section id="screen-bellmarch" class="screen hidden" aria-label="Bellmarch exploration">
+    <canvas id="bellmarch-canvas" aria-label="Bellmarch district map"></canvas>
+    <header class="bellmarch-header">
+      <div><strong>Bellmarch</strong> <span id="bellmarch-time"></span></div>
+      <div><button id="bellmarch-view">Market view</button> <button id="bellmarch-roofs">Hide roofs</button>
+        <button id="bellmarch-save">Save journey</button> <button id="bellmarch-exit">Leave town</button></div>
+    </header>
+    <aside class="bellmarch-journal" aria-label="Quest journal" id="bellmarch-journal"></aside>
+    <aside class="bellmarch-panel">
+      <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
+      <div class="bellmarch-controls">
+        <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
       </div>
-    </div>
-  </div>
+      <div class="bellmarch-controls">
+        <select id="bellmarch-wait-until" aria-label="Wait until">
+          <option value="30">30 minutes</option><option value="480">08:00</option><option value="540">09:00</option>
+          <option value="1080">18:00</option><option value="1200">20:00</option>
+        </select><button id="bellmarch-wait">Wait</button>
+      </div>
+      <div class="bellmarch-controls">
+        <button id="bellmarch-interact">Interact</button>
+        <button id="bellmarch-shop" hidden>Trade with Luna</button>
+        <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
+        <button id="bellmarch-story" hidden>Continue story</button>
+      </div>
+    </aside>
+    <details class="bellmarch-events" open><summary>World events</summary>
+      <ol id="bellmarch-message" role="log" aria-label="World events"></ol>
+    </details>
+    <dialog id="bellmarch-dialog">
+      <p id="bellmarch-dialog-text"></p>
+      <div id="bellmarch-dialog-choices" class="bellmarch-controls"></div>
+    </dialog>
+  </section>
 
   <!-- ══════════════ PARTY SELECTION ══════════════ -->
   <div id="screen-party-select" class="screen hidden">
@@ -204,22 +174,44 @@
     <canvas id="renderCanvas"></canvas>
 
     <div id="battle-ui">
-      <!-- Top bar -->
-      <div id="top-bar">
-        <div id="stage-display">Stage <span id="stage-number">1</span></div>
-        <div id="phase-display">Your Turn</div>
-        <div id="weather-badge" class="weather-clear"></div>
-        <button id="btn-fullscreen" class="btn-icon" title="Enter Fullscreen">&#x26F6;</button>
-      </div>
-
-      <!-- Turn counter — bottom center -->
-      <div id="turn-counter">Turn <span id="turn-number">1</span></div>
-
-      <!-- Turn order strip -->
-      <div id="turn-order-bar">
-        <span class="turn-label">Next:</span>
-        <div id="turn-order-icons"></div>
-      </div>
+      <header class="battle-header">
+        <div id="top-bar">
+          <div class="battle-controls" aria-label="Battle status">
+            <div id="stage-display">Stage <span id="stage-number">1</span></div>
+            <strong id="playtest-name" hidden></strong>
+            <div id="phase-display">Your Turn</div>
+            <div id="weather-badge" class="weather-clear"></div>
+          </div>
+          <div class="battle-controls" role="group" aria-label="View controls">
+            <select id="battle-camera-mode" aria-label="Battle camera"><option value="">Free Cam</option></select>
+            <button id="battle-camera-reset" type="button" title="Fit the board">Reset view</button>
+            <button id="battle-action-camera" type="button" aria-pressed="false">Action Cam</button>
+            <button id="battle-action-skip" type="button" hidden>Skip camera shot</button>
+            <button id="btn-town-roofs" type="button" hidden>Hide roofs</button>
+            <button id="btn-fullscreen" class="btn-icon" title="Enter Fullscreen" aria-label="Enter Fullscreen">&#x26F6;</button>
+          </div>
+          <div class="battle-controls" role="group" aria-label="Turn actions">
+            <button class="workspace-control" id="btn-wait" type="button" hidden>Skip Turn</button>
+            <button id="btn-cancel-potion" type="button" hidden>Cancel throw</button>
+            <button id="btn-playtest-act" type="button" hidden>Act without moving</button>
+            <select id="playtest-move" aria-label="Move current unit" hidden></select>
+            <select id="playtest-target" aria-label="Playtest target" hidden></select>
+            <select id="playtest-campaign-route" aria-label="Next campaign stage" hidden></select>
+            <button class="workspace-control workspace-primary" id="btn-end-playtest" type="button" hidden>Return to Stage Editor</button>
+          </div>
+        </div>
+        <div class="battle-timeline">
+          <div id="turn-order-bar" role="group" aria-label="Initiative">
+            <span id="turn-counter">Round <span id="turn-number">1</span></span>
+            <span class="turn-label">Next</span>
+            <ol id="turn-order-icons"></ol>
+          </div>
+          <div id="collateral-status" role="status" hidden></div>
+        </div>
+        <div id="message-log">
+          <div id="message-text">Select a unit to begin your turn.</div>
+        </div>
+      </header>
 
       <!-- Unit info panel -->
       <div id="unit-panel" class="hidden">
@@ -232,14 +224,19 @@
           </div>
           <div class="hp-text" id="hp-text">50 / 50</div>
           <div class="unit-stats-row" id="unit-stats-row"></div>
+          <div id="unit-inventory" aria-label="Inventory"></div>
         </div>
       </div>
 
       <!-- Action menu -->
       <div id="action-menu" class="hidden">
+        <button class="action-btn" id="btn-move" type="button">👣 Move</button>
         <button class="action-btn" id="btn-attack">⚔ Attack</button>
         <button class="action-btn skill-btn" id="btn-skill">✨ Skill</button>
-        <button class="action-btn wait-btn" id="btn-wait">⏱ Wait</button>
+        <button class="action-btn" id="btn-hide-brush" type="button" hidden>Hide in brush</button>
+        <button class="action-btn" id="btn-loot-container" type="button" hidden>Take potion</button>
+        <button class="action-btn" id="btn-throw-potion" type="button" hidden>Throw potion</button>
+        <div id="door-actions" hidden></div>
         <button class="action-btn back-btn" id="btn-cancel-action">↩ Back</button>
       </div>
 
@@ -249,19 +246,15 @@
         <button class="action-btn back-btn" id="btn-cancel-skill">↩ Back</button>
       </div>
 
-      <!-- Message log -->
-      <div id="message-log">
-        <div id="message-text">Select a unit to begin your turn.</div>
-      </div>
-
       <!-- Debug frame counter -->
       <div id="debug-fps"><span id="debug-fps-rate">FPS: --</span><br><span id="debug-fps-frame">Frame: 0</span></div>
 
       <!-- Hardware tier badge -->
       <div id="hw-tier-badge"></div>
 
-      <!-- Party panel -->
-      <div id="party-panel"></div>
+      <footer class="party-dock" aria-label="Party status">
+        <div id="party-panel"></div>
+      </footer>
     </div>
   </div>
 
@@ -285,6 +278,7 @@
       <div class="result-buttons">
         <button class="btn-primary" id="btn-next-stage">Next Stage ▶</button>
         <button class="btn-accent" id="btn-manage-party">🔄 Manage Party</button>
+        <button class="btn-secondary hidden" id="btn-supply-shop">Visit Luna’s shop</button>
         <button class="btn-secondary" id="btn-title-victory">Main Menu</button>
       </div>
       <!-- AdSense — victory screen banner -->
@@ -335,6 +329,18 @@
       </div>
     </div>
     <div class="cutscene-letterbox cutscene-bottom"></div>
+  </div>
+
+  <!-- ══════════════ NPC DIALOGUE SCREEN ══════════════ -->
+  <div id="screen-npc-dialogue" class="screen hidden">
+    <div class="npc-dialogue-container">
+      <div class="npc-header">
+        <div data-npc-name></div>
+        <div data-npc-title></div>
+      </div>
+      <div data-npc-text></div>
+      <div data-npc-choices></div>
+    </div>
   </div>
 
   <!-- ══════════════ BATTLE EVENT DIALOG ══════════════ -->
@@ -411,348 +417,167 @@
     </div>
   </div>
 
-  <!-- ══════════════ SCENARIO EDITOR (Phase 1) ══════════════ -->
-  <div id="editor-container" style="display: none;">
-    <!-- Main 3D Viewport -->
-    <div id="editor-viewport">
-      <canvas id="editorCanvas"></canvas>
-    </div>
-    
-    <!-- Control Sidebar -->
-    <div id="editor-sidebar">
-      <!-- Toolbar Section -->
-      <div id="editor-toolbar">
-        <h3>🎮 Scenario Editor</h3>
-        
-        <!-- Paint Mode Selector -->
-        <div class="toolbar-group">
-          <span class="toolbar-label">Mode</span>
-          <button id="editor-btn-terrain" class="active">🎨 Paint Terrain</button>
-          <button id="editor-btn-units">👤 Place Units</button>
-          <button id="editor-btn-props">📦 Place Props</button>
+  <!-- Stage editor -->
+  <section id="editor-container" aria-labelledby="editor-heading" hidden>
+    <header class="editor-header">
+      <button class="workspace-control" id="editor-close" type="button">← Main Menu</button>
+      <div class="editor-heading">
+        <h1 id="editor-heading" tabindex="-1">Stage Editor</h1>
+        <label for="editor-scenario-filename">Stage name</label>
+        <input id="editor-scenario-filename" type="text" maxlength="80" value="New Scenario">
+      </div>
+      <div class="editor-commands">
+        <details id="editor-file-menu" class="editor-file-menu">
+          <summary class="workspace-control">File</summary>
+          <div class="editor-file-panel">
+            <button class="quicksave-btn" type="button">Save locally</button>
+            <label for="editor-saved-scenarios">Saved stages</label>
+            <select id="editor-saved-scenarios"></select>
+            <button class="quickload-btn" type="button">Load saved stage</button>
+            <button class="download-btn" type="button">Download JSON</button>
+            <label for="bellmarch-import">Import Bellmarch JSON</label>
+            <input id="bellmarch-import" type="file" accept=".json,application/json">
+          </div>
+        </details>
+        <button id="editor-bellmarch-graph" class="workspace-control" type="button" hidden>NPCs and quest graph</button>
+        <button class="workspace-control workspace-primary play-btn" type="button">Test Scenario</button>
+      </div>
+    </header>
+
+    <aside id="editor-sidebar" aria-label="Map tools">
+      <details class="editor-section" open id="editor-map-sources">
+        <summary>Start a map</summary>
+        <div class="editor-source-options">
+          <label for="editor-map-size">Blank map size</label>
+          <div class="editor-fields">
+            <select id="editor-map-size">
+              <option value="10">10 × 10</option><option value="12">12 × 12</option>
+              <option value="16">16 × 16</option>
+            </select>
+            <button id="editor-new-blank" type="button">New Blank</button>
+          </div>
+          <label for="editor-town-seed">Town seed</label>
+          <div class="editor-fields">
+            <input id="editor-town-seed" type="number" value="24" step="1">
+            <button id="editor-generate-town" type="button">Generate Town</button>
+          </div>
+          <button id="editor-generate" type="button">Generate Terrain</button>
+          <button id="editor-generate-badlands" type="button">Generate Badlands</button>
+          <button id="editor-market-template" type="button">Load Market Road</button>
+          <button id="editor-hillside-template" type="button">Load Hillside House</button>
+          <button id="editor-rooftop-template" type="button">Load Rooftop Drill</button>
+          <button id="editor-roof-gap-template" type="button">Load Roof Gap Drill</button>
+          <button id="editor-royal-keep-template" type="button">Load Royal Keep</button>
+          <button id="editor-bellmarch-template" type="button">Load Bellmarch</button>
         </div>
-        
-        <!-- Terrain Selector -->
-        <div class="toolbar-group" id="terrain-selector">
-          <span class="toolbar-label">Terrain Type</span>
-          <div id="terrain-palette">
-            <button class="terrain-btn active" data-terrain="grass" style="background: #2d9624;">🌱</button>
-            <button class="terrain-btn" data-terrain="water" style="background: #1956b3;">💧</button>
-            <button class="terrain-btn" data-terrain="mountain" style="background: #7a6652;">⛏️</button>
-            <button class="terrain-btn" data-terrain="forest" style="background: #194d0a;">🌲</button>
-            <button class="terrain-btn" data-terrain="lava" style="background: #ff4d00;">🔥</button>
+      </details>
+
+      <section class="editor-section" aria-labelledby="editor-tools-heading">
+        <h2 id="editor-tools-heading">Map tools</h2>
+        <div class="editor-modes" role="group" aria-label="Placement mode">
+          <button id="editor-btn-terrain" aria-pressed="true" aria-controls="terrain-selector" type="button">Terrain</button>
+          <button id="editor-btn-brick" aria-pressed="false" aria-controls="brick-placement" type="button">Buildings</button>
+          <button id="editor-btn-units" aria-pressed="false" aria-controls="unit-placement" type="button">Units</button>
+          <button id="editor-btn-props" aria-pressed="false" aria-controls="prop-placement" type="button">Props</button>
+        </div>
+        <div class="editor-tool-options" id="terrain-selector">
+          <div id="terrain-palette" class="editor-fields" role="group" aria-label="Terrain type">
+            <button class="terrain-btn" data-terrain="grass" aria-pressed="true" type="button">Grass</button>
+            <button class="terrain-btn" data-terrain="forest" aria-pressed="false" type="button">Forest</button>
+            <button class="terrain-btn" data-terrain="mountain" aria-pressed="false" type="button">Mountain</button>
+            <button class="terrain-btn" data-terrain="water" aria-pressed="false" type="button">Water</button>
+            <button class="terrain-btn" data-terrain="shallow_water" aria-pressed="false" type="button">Shallows</button>
+            <button class="terrain-btn" data-terrain="lake" aria-pressed="false" type="button">Lake</button>
+            <button class="terrain-btn" data-terrain="sand" aria-pressed="false" type="button">Sand</button>
+            <button class="terrain-btn" data-terrain="riverbank" aria-pressed="false" type="button">Riverbank</button>
+            <button class="terrain-btn" data-terrain="lava" aria-pressed="false" type="button">Lava</button>
+            <button class="terrain-btn" data-terrain="cobblestone_road" aria-pressed="false" aria-controls="editor-road-options" type="button">Road</button>
+          </div>
+          <div id="editor-road-options" class="editor-fields" hidden>
+            <label>Street surface <select id="editor-road-surface">
+              <option value="cobblestone">Cobblestone</option><option value="gravel">Gravel</option>
+            </select></label>
+            <label>Road piece <select id="editor-road-layout">
+              <option value="straight">Straight</option><option value="bend">Bend</option><option value="tee">T-junction</option>
+              <option value="cross">Crossroads</option><option value="end">End</option><option value="bridge">Bridge</option>
+            </select></label>
+            <label>Rotation <select id="editor-road-rotation">
+              <option value="0">0°</option><option value="1">90°</option><option value="2">180°</option><option value="3">270°</option>
+            </select></label>
           </div>
         </div>
-        
-        <!-- Unit Placement Settings -->
-        <div class="toolbar-group" id="unit-placement" style="display: none;">
-          <span class="toolbar-label">Unit Class</span>
-          <select id="editor-btn-class">
-            <option value="warrior">⚔️ Warrior</option>
-            <option value="archer">🏹 Archer</option>
-            <option value="mage">✨ Mage</option>
-            <option value="healer">🩹 Healer</option>
-          </select>
-          
-          <span class="toolbar-label">Team</span>
-          <select id="editor-btn-team">
-            <option value="1">🟢 Team 1 (Player)</option>
-            <option value="2">🔴 Team 2 (Enemy)</option>
-            <option value="3">🔵 Team 3 (Ally)</option>
-          </select>
+        <div class="editor-tool-options" id="brick-placement" hidden>
+          <label>Building footprint <select id="editor-brick-footprint">
+            <option value="house">House · 3 × 2</option>
+            <option value="keep">Royal keep · 5 × 3</option>
+            <option value="cottage">Cottage · 1 × 1</option>
+          </select></label>
+          <small>One square represents 2.8 m at 1:56 scale.</small>
+          <label>Door faces <select id="editor-door-facing">
+            <option value="auto">Nearest road</option>
+            <option value="0">North</option><option value="1">East</option><option value="2">South</option><option value="3">West</option>
+          </select></label>
+          <div class="editor-fields editor-checks">
+            <label><input id="editor-back-door" type="checkbox"> Back door</label>
+            <label><input id="editor-yard-fence" type="checkbox"> Yard fence</label>
+          </div>
+          <div class="editor-fields">
+            <label>Building row <input id="editor-brick-row" type="number" value="2" min="1"></label>
+            <label>Building column <input id="editor-brick-col" type="number" value="2" min="1"></label>
+          </div>
+          <button id="editor-brick-at" type="button">Place at Coordinates</button>
         </div>
-        
-        <!-- Prop Placement Settings -->
-        <div class="toolbar-group" id="prop-placement" style="display: none;">
-          <span class="toolbar-label">Prop Type</span>
-          <select id="editor-btn-prop-type">
-            <option value="barrel">🪣 Barrel</option>
-            <option value="crate">📦 Crate</option>
-            <option value="tree">🌳 Tree</option>
-            <option value="wall">🧱 Wall</option>
-            <option value="torch">🔥 Torch</option>
-            <option value="statue">🗿 Statue</option>
-            <option value="fountain">⛲ Fountain</option>
-            <option value="spikes">⚔️ Spike Trap</option>
-          </select>
+        <div class="editor-tool-options" id="unit-placement" hidden>
+          <label>Unit class <select id="editor-btn-class">
+            <option value="warrior">Warrior</option><option value="archer">Archer</option>
+            <option value="mage">Mage</option><option value="healer">Healer</option>
+          </select></label>
+          <label>Team <select id="editor-btn-team">
+            <option value="1">Player · Team 1</option><option value="2">Enemy · Team 2</option>
+            <option value="3">AI ally · Team 3</option>
+          </select></label>
         </div>
-        
-        <!-- Phase 2 Config Buttons -->
-        <div class="toolbar-group">
-          <span class="toolbar-label">Config</span>
-          <button id="editor-btn-objectives">🎯 Objectives</button>
-          <button id="editor-btn-ai">🤖 AI Config</button>
-          <button id="editor-btn-campaign">📜 Campaign</button>
+        <div class="editor-tool-options" id="prop-placement" hidden>
+          <label>Prop type <select id="editor-btn-prop-type">
+            <option value="barrel">Barrel</option><option value="crate">Crate</option><option value="tree">Tree</option>
+            <option value="wall">Wall</option><option value="torch">Torch</option><option value="statue">Statue</option>
+            <option value="fountain">Fountain</option><option value="spikes">Spike Trap</option>
+          </select></label>
         </div>
-        
-        <!-- Action Buttons -->
-        <div class="toolbar-group">
-          <span class="toolbar-label">File</span>
-          <button class="quicksave-btn">💾 Quick Save</button>
-          <button class="quickload-btn">📂 Quick Load</button>
-          <button class="download-btn">📥 Download JSON</button>
-        </div>
-        
-        <div class="toolbar-group">
-          <button class="play-btn">▶️ Test Scenario</button>
-        </div>
-      </div>
-      
-      <!-- Info Panels -->
-      <div id="editor-canvas-scroll">
-        <!-- Unit Config Panel (shown when unit selected) -->
         <div id="editor-unit-config" class="editor-panel"></div>
-        
-        <!-- Scenario Info Panel -->
-        <div class="editor-panel">
-          <h4>📋 Scenario Info</h4>
-          <p id="editor-scenario-name"></p>
-          <p id="editor-scenario-units"></p>
-          <p id="editor-scenario-size"></p>
-          <hr style="border: none; border-top: 1px solid #3a4f6f; margin: 4px 0;">
-          <input type="text" id="editor-scenario-filename" placeholder="Scenario name..." 
-                 style="width: 100%; padding: 4px; margin: 4px 0; background: #0f1828; color: #e0e8f0; border: 1px solid #4a5f8f; border-radius: 3px;">
+      </section>
+
+      <details class="editor-section">
+        <summary>Scenario settings</summary>
+        <label>Playtest weather <select id="editor-weather">
+          <option value="clear">Clear</option><option value="rain">Rain</option>
+          <option value="snow">Snow</option><option value="wind">Wind</option><option value="fog">Fog</option>
+        </select></label>
+        <div class="editor-settings">
+          <button id="editor-btn-objectives" type="button">Objectives</button>
+          <button id="editor-btn-ai" type="button">AI Config</button>
+          <button id="editor-btn-campaign" type="button">Campaign</button>
         </div>
-      </div>
-      
-      <!-- Status Bar -->
-      <div id="editor-status">
-        <p><strong>Status:</strong> <span id="editor-status-text">Ready. Click on grid to paint terrain or place units.</span></p>
+        <div id="editor-settings-panel" class="editor-panel"></div>
+      </details>
+    </aside>
+
+    <div id="editor-viewport">
+      <canvas id="editorCanvas" aria-label="Stage map"></canvas>
+      <div class="editor-view-tools">
+        <button class="workspace-control" id="editor-toggle-roofs" type="button" hidden>Hide roofs</button>
+        <select class="workspace-control" id="editor-bellmarch-light" aria-label="Market lighting" hidden>
+          <option value="1080">Dusk lighting</option><option value="540">Daylight</option>
+        </select>
+        <button class="workspace-control" id="editor-reset-view" type="button">Reset view</button>
+        <span>Drag to orbit · Scroll to zoom</span>
       </div>
     </div>
-  </div>
-
-  <!-- Editor Styles -->
-  <style id="editor-ui-styles">
-  #editor-container {
-    display: flex;
-    height: 100vh;
-    width: 100vw;
-    background: #0a0e1a;
-    color: #e0e8f0;
-    font-family: 'Courier New', monospace;
-    position: fixed;
-    top: 0;
-    left: 0;
-    z-index: 10000;
-  }
-
-  #editor-viewport {
-    flex: 1;
-    position: relative;
-  }
-
-  #editorCanvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-
-  #editor-sidebar {
-    width: 320px;
-    display: flex;
-    flex-direction: column;
-    background: linear-gradient(135deg, #1a2550 0%, #0f1525 100%);
-    border-left: 2px solid #4a90e2;
-    box-shadow: -4px 0 12px rgba(0,0,0,0.5);
-    overflow: hidden;
-  }
-
-  #editor-toolbar {
-    padding: 12px;
-    border-bottom: 2px solid #4a90e2;
-    background: #0f1828;
-  }
-
-  #editor-toolbar h3 {
-    margin: 0 0 8px 0;
-    font-size: 14px;
-    color: #4a90e2;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-  }
-
-  .toolbar-group {
-    margin-bottom: 12px;
-  }
-
-  .toolbar-label {
-    display: block;
-    font-size: 11px;
-    color: #8899cc;
-    text-transform: uppercase;
-    margin-bottom: 4px;
-    letter-spacing: 0.5px;
-  }
-
-  #editor-toolbar select,
-  #editor-toolbar button {
-    width: 100%;
-    padding: 6px 8px;
-    margin: 2px 0;
-    background: #1a2d4d;
-    color: #e0e8f0;
-    border: 1px solid #4a5f8f;
-    border-radius: 3px;
-    font-size: 12px;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-
-  #editor-toolbar button:hover {
-    background: #2a3d5d;
-    border-color: #6ab7ff;
-  }
-
-  #editor-toolbar button.active {
-    background: #4a90e2;
-    border-color: #6ab7ff;
-    color: #0f1828;
-  }
-
-  #editor-canvas-scroll {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 8px 0;
-  }
-
-  #editor-canvas-scroll::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  #editor-canvas-scroll::-webkit-scrollbar-track {
-    background: #0f1525;
-  }
-
-  #editor-canvas-scroll::-webkit-scrollbar-thumb {
-    background: #4a5f8f;
-    border-radius: 3px;
-  }
-
-  #editor-canvas-scroll::-webkit-scrollbar-thumb:hover {
-    background: #6a7faf;
-  }
-
-  .editor-panel {
-    padding: 8px 12px;
-    margin: 0 4px 8px 4px;
-    background: #1a2d4d;
-    border: 1px solid #3a4f6f;
-    border-radius: 3px;
-    font-size: 11px;
-  }
-
-  .editor-panel h4 {
-    margin: 0 0 8px 0;
-    color: #6ab7ff;
-    font-size: 12px;
-  }
-
-  .editor-panel p {
-    margin: 2px 0;
-    color: #8899cc;
-    font-size: 10px;
-  }
-
-  .editor-panel select,
-  .editor-panel button {
-    width: 100%;
-    padding: 4px 6px;
-    margin: 2px 0;
-    background: #0f1828;
-    color: #e0e8f0;
-    border: 1px solid #4a5f8f;
-    border-radius: 3px;
-    font-size: 11px;
-    font-family: inherit;
-    cursor: pointer;
-  }
-
-  .editor-panel button:hover {
-    background: #2a3d5d;
-    border-color: #6ab7ff;
-  }
-
-  #editor-status {
-    padding: 8px 12px;
-    border-top: 2px solid #4a90e2;
-    background: #0f1828;
-    font-size: 10px;
-    color: #8899cc;
-    max-height: 80px;
-    overflow-y: auto;
-  }
-
-  #editor-status p {
-    margin: 2px 0;
-  }
-
-  .terrain-btn {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    margin: 2px;
-    display: inline-block;
-    border: 2px solid #4a5f8f;
-    border-radius: 3px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-size: 10px;
-    line-height: 28px;
-  }
-
-  .terrain-btn:hover {
-    border-color: #6ab7ff;
-    transform: scale(1.1);
-  }
-
-  .terrain-btn.active {
-    border-color: #6ab7ff;
-    box-shadow: 0 0 8px #6ab7ff;
-  }
-
-  #terrain-palette {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin: 8px 0;
-  }
-
-  .quicksave-btn,
-  .quickload-btn,
-  .download-btn,
-  .play-btn {
-    width: 100%;
-    padding: 8px;
-    margin: 2px 0;
-    font-size: 12px;
-    text-align: center;
-  }
-
-  .play-btn {
-    background: #2d9624;
-    border-color: #4dcc2a;
-    color: white;
-    font-weight: bold;
-  }
-
-  .play-btn:hover {
-    background: #3daa34;
-    border-color: #6dff4a;
-  }
-
-  .download-btn {
-    background: #1a4480;
-    border-color: #2a6ab0;
-  }
-
-  .download-btn:hover {
-    background: #2a5490;
-    border-color: #4a8ad0;
-  }
-  </style>
+    <footer id="editor-status">
+      <span id="editor-status-text" role="status">Click a tile to paint terrain.</span>
+      <span class="editor-stats"><span id="editor-scenario-size"></span><span id="editor-scenario-units"></span></span>
+    </footer>
+  </section>
 
   <!-- ══════════════ SCRIPTS ══════════════ -->
   <!-- Vendored libraries — served locally so the game works fully offline. -->
@@ -772,12 +597,23 @@
   <script src="js/data.js"></script>
   <script src="js/terrain.js"></script>
   <script src="js/grid.js"></script>
+  <script src="js/marketTerrain.js"></script>
+  <script src="js/editorBattle.js"></script>
   <script src="js/character.js"></script>
+  <script src="js/battleCamera.js"></script>
+  <script src="js/terrainRelief.js"></script>
+  <script src="js/stageVisuals.js"></script>
+  <script src="js/marketVisuals.js"></script>
   <script src="js/scene.js"></script>
   <script src="js/characterModels.js"></script>
   <script src="js/combat.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/story.js"></script>
+  <script src="js/world-npc.js"></script>
+  <script src="js/npc-dialogue-ui.js"></script>
+  <script src="js/bellmarch.js"></script>
+  <script src="js/bellmarchUI.js"></script>
+  <script src="js/bellmarchEditor.js"></script>
   <script src="js/game.js"></script>
   
   <!-- Editor system (Phase 1: Scenario Editor) -->

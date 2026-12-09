@@ -20,6 +20,10 @@ var AssetCache = (function () {
   // Whether all character model preloads have been attempted (success or failure)
   var _charReady      = false;
   var _charPending    = 0;
+  var _terrainLoaded  = 0;
+  var _charLoaded     = 0;
+  var _terrainErrors  = 0;
+  var _charErrors     = 0;
 
   // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -75,9 +79,10 @@ var AssetCache = (function () {
         _store(url, blob);
         onDone();
       })
-      .catch(function () {
-        // Non-fatal — game keeps working without the cache
-        onDone();
+      .catch(function (error) {
+        // Asset failures must be visible and must never block battle setup.
+        console.warn('[AssetCache] Failed to preload ' + url, error);
+        onDone(error);
       });
   }
 
@@ -90,7 +95,12 @@ var AssetCache = (function () {
    *
    * @param {Function} [onComplete]  Called when all fetches have settled.
    */
-  function preloadTerrainModels(onComplete) {
+  function preloadTerrainModels(onProgress, onComplete) {
+    if (typeof onProgress !== 'function') onProgress = null;
+    if (typeof onComplete !== 'function' && typeof onProgress === 'function' && arguments.length === 1) {
+      onComplete = onProgress;
+      onProgress = null;
+    }
     if (_ready) {
       if (typeof onComplete === 'function') onComplete();
       return;
@@ -103,8 +113,13 @@ var AssetCache = (function () {
     }
 
     _pending = TERRAIN_FILENAMES.length;
+    _terrainLoaded = 0;
+    _terrainErrors = 0;
 
-    function _check() {
+    function _check(error) {
+      if (error) _terrainErrors++;
+      _terrainLoaded++;
+      if (onProgress) onProgress(_terrainLoaded, TERRAIN_FILENAMES.length, _terrainErrors);
       _pending--;
       if (_pending === 0) {
         _ready = true;
@@ -126,7 +141,12 @@ var AssetCache = (function () {
    *
    * @param {Function} [onComplete]  Called when all fetches have settled.
    */
-  function preloadCharacterModels(onComplete) {
+  function preloadCharacterModels(onProgress, onComplete) {
+    if (typeof onProgress !== 'function') onProgress = null;
+    if (typeof onComplete !== 'function' && typeof onProgress === 'function' && arguments.length === 1) {
+      onComplete = onProgress;
+      onProgress = null;
+    }
     if (_charReady) {
       if (typeof onComplete === 'function') onComplete();
       return;
@@ -139,8 +159,13 @@ var AssetCache = (function () {
     }
 
     _charPending = CHARACTER_FILENAMES.length;
+    _charLoaded = 0;
+    _charErrors = 0;
 
-    function _checkChar() {
+    function _checkChar(error) {
+      if (error) _charErrors++;
+      _charLoaded++;
+      if (onProgress) onProgress(_charLoaded, CHARACTER_FILENAMES.length, _charErrors);
       _charPending--;
       if (_charPending === 0) {
         _charReady = true;
@@ -167,6 +192,16 @@ var AssetCache = (function () {
 
   /** Returns true once all preload fetches have settled (hit or miss). */
   function isReady() { return _ready; }
+  function getLoadStatus() {
+    return {
+      terrainLoaded: _terrainLoaded,
+      terrainTotal: TERRAIN_FILENAMES.length,
+      terrainErrors: _terrainErrors,
+      characterLoaded: _charLoaded,
+      characterTotal: CHARACTER_FILENAMES.length,
+      characterErrors: _charErrors
+    };
+  }
 
   // ─── Memory monitoring ────────────────────────────────────────────────────────
 
@@ -221,7 +256,8 @@ var AssetCache = (function () {
     isReady:                 isReady,
     getMemoryInfo:           getMemoryInfo,
     startMemoryMonitor:      startMemoryMonitor,
-    stopMemoryMonitor:       stopMemoryMonitor
+    stopMemoryMonitor:       stopMemoryMonitor,
+    getLoadStatus:           getLoadStatus
   };
 
 }());

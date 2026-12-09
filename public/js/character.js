@@ -33,6 +33,7 @@ function Character(opts) {
   this.gender       = opts.gender       || 'male'; // 'male' or 'female'
   this.hairStyle    = opts.hairStyle    || 'none'; // id from HAIR_STYLES
   this.hairColor    = opts.hairColor    || 'dark'; // id from HAIR_COLORS
+  this.inventory    = copyInventory(opts.inventory);
 
   // Grid position
   this.gridRow = 0;
@@ -51,12 +52,17 @@ function Character(opts) {
   // Turn state (reset each turn)
   this.hasMoved    = false;
   this.hasActed    = false;
+  this.encounterUsed = false;
 
   // Status effects — always initialised so startTurn never hits undefined
   this.statusEffects = { burn: 0, stun: 0 };
 
   // Babylon mesh reference
   this.meshes = null;
+}
+
+function copyInventory(items) {
+  return Array.isArray(items) ? items.filter(item => typeof item === 'string' && item.trim()) : [];
 }
 
 Character.prototype._buildStats = function () {
@@ -77,7 +83,11 @@ Character.prototype._buildStats = function () {
 
   this.moveRange   = classData.moveRange;
   this.attackRange = classData.attackRange;
-  this.skills      = classData.skills;
+  var characterLevel = this.level;
+  var learnableSkills = classData.skills.filter(function (skill) {
+    return !skill.learnAtLevel || skill.learnAtLevel <= characterLevel;
+  });
+  this.skills = learnableSkills;
 
   // Clamp to 1 minimum
   this.maxHp = Math.max(1, this.maxHp);
@@ -165,11 +175,18 @@ Character.prototype.isBloodied = function () {
 Character.prototype.gainExp = function (amount) {
   var raceData = RACES[this.race];
   this.exp += Math.round(amount * raceData.expMultiplier);
-
-  if (this.exp >= this.expToNext) {
-    return this.levelUp();   // returns { hp, atk, def, mag, spd, res } gains
+  var gains = null;
+  while (this.exp >= this.expToNext) {
+    var levelGains = this.levelUp();
+    if (!gains) gains = levelGains;
+    else {
+      Object.keys(levelGains).forEach(function (key) {
+        if (key === 'skills') gains.skills = gains.skills.concat(levelGains.skills);
+        else gains[key] = (gains[key] || 0) + levelGains[key];
+      });
+    }
   }
-  return null;
+  return gains;
 };
 
 /**
@@ -186,6 +203,7 @@ Character.prototype.levelUp = function () {
   var oldMag   = this.mag;
   var oldSpd   = this.spd;
   var oldRes   = this.res;
+  var oldSkillIds = this.skills ? this.skills.map(function (skill) { return skill.id; }) : [];
 
   this._buildStats();
 
@@ -195,7 +213,10 @@ Character.prototype.levelUp = function () {
     def: this.def   - oldDef,
     mag: this.mag   - oldMag,
     spd: this.spd   - oldSpd,
-    res: this.res   - oldRes
+    res: this.res   - oldRes,
+    skills: this.skills.filter(function (skill) {
+      return oldSkillIds.indexOf(skill.id) === -1;
+    })
   };
 
   // HP healed by the gain amount
@@ -300,6 +321,7 @@ function createPartyMember(opts) {
     hairColor:         opts.hairColor || 'dark',
     level:             opts.level    || 1,
     exp:               opts.exp      || 0,
+    inventory:         opts.inventory,
     isPlayer:          !!opts.isPlayer,
     isAlly:            !!opts.isAlly,
     isEnemy:           !!opts.isEnemy,

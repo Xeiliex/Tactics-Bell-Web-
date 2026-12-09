@@ -482,6 +482,7 @@ if (typeof Bun !== 'undefined') {
 
       const file = Bun.file(resolved);
       if (!(await file.exists())) {
+        if (pathname.startsWith('/models/')) return new Response('Model asset not found', { status: 404 });
         // SPA fallback — serve index.html for unknown paths
         return new Response(Bun.file(join(publicDir, 'index.html')), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -576,6 +577,10 @@ if (typeof Bun !== 'undefined') {
         }
         filePath = resolved;
       } else {
+        if (pathname.startsWith('/models/')) {
+          res.writeHead(404);
+          return res.end('Model asset not found');
+        }
         filePath = join(publicDir, 'index.html');
       }
       const ext      = filePath.slice(filePath.lastIndexOf('.'));

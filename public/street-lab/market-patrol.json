@@ -1,0 +1,175 @@
+{
+  "name": "Market patrol",
+  "width": 8,
+  "height": 8,
+  "units": [
+    {
+      "id": "template-unit-0",
+      "row": 4,
+      "col": 2,
+      "team": 1,
+      "classId": "mage",
+      "race": "human",
+      "gender": "male",
+      "name": "Traveler"
+    },
+    {
+      "id": "template-unit-1",
+      "row": 3,
+      "col": 3,
+      "team": 2,
+      "classId": "warrior",
+      "race": "dwarf",
+      "gender": "male",
+      "name": "Market raider"
+    },
+    {
+      "id": "watch-ally",
+      "name": "Watch ally",
+      "team": 3,
+      "classId": "warrior",
+      "race": "human",
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "second-raider",
+      "name": "Second raider",
+      "team": 2,
+      "classId": "warrior",
+      "race": "human",
+      "row": 4,
+      "col": 1
+    }
+  ],
+  "terrain": [
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ]
+  ],
+  "market": {
+    "roads": [],
+    "floors": [],
+    "features": [
+      {
+        "id": "luna-shop-west",
+        "row": 4,
+        "col": 4,
+        "direction": 3,
+        "kind": "wall",
+        "hp": 1,
+        "marked": true,
+        "maxHp": 1
+      },
+      {
+        "id": "shop-north",
+        "row": 4,
+        "col": 4,
+        "direction": 0,
+        "kind": "wall",
+        "hp": 2,
+        "maxHp": 2
+      },
+      {
+        "id": "shop-south",
+        "row": 4,
+        "col": 4,
+        "direction": 2,
+        "kind": "wall",
+        "hp": 2,
+        "maxHp": 2
+      },
+      {
+        "id": "shop-east",
+        "row": 4,
+        "col": 4,
+        "direction": 1,
+        "kind": "door",
+        "hp": 1,
+        "maxHp": 1
+      }
+    ],
+    "losses": {}
+  },
+  "props": [],
+  "objectives": [],
+  "aiConfigs": {},
+  "campaign": null
+}
