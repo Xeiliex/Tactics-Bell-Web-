@@ -25,6 +25,7 @@ var game = (function () {
     weather:            null,   // current WEATHER_TYPES entry
     story:              null,   // StoryManager — set when story mode is active
     npc:                null,   // NPCManager — dialogue and NPC state
+    bellmarchStakesKnown: false,
     district:           null,
     _pendingSave:       null,   // Temporary holder for continue-game restore data
     multiplayerActive:  false,  // true while a multiplayer battle is running
@@ -94,10 +95,12 @@ var game = (function () {
   function saveProgress() {
     if (!g.player) return;
     try {
-      var data = { stage: g.stage, gold: g.gold || 0, stash: copyInventory(g.stash), supplyStock: g.supplyStock };
+      var data = { stage: g.stage, gold: g.gold || 0, stash: copyInventory(g.stash), supplyStock: g.supplyStock,
+        npc: g.npc?.saveState(), bellmarchStakesKnown: !!g.bellmarchStakesKnown };
       if (g.district && !g.district.returnToEditor) {
         data.bellmarch = bellmarchCopy(g.district.state);
         data.bellmarch.story = !!g.story;
+        data.bellmarch.storyChapter = g.story?.getChapterIndex() ?? null;
       }
       data.party = [g.player].concat(g.allies).map(function (unit, i) {
         return {
@@ -236,6 +239,8 @@ var game = (function () {
         g.player      = null;
         g.partyConfig = null;
         g.story       = null;
+        g.npc         = new NPCManager(g);
+        g.bellmarchStakesKnown = false;
         g.ui.showPartyChoiceScreen();
       });
     }
@@ -248,6 +253,8 @@ var game = (function () {
         g.player      = null;
         g.partyConfig = null;
         g.story       = new StoryManager(g);
+        g.npc         = new NPCManager(g);
+        g.bellmarchStakesKnown = false;
         g.gold        = 15;
         g.stash       = [];
         g.supplyStock = null;
@@ -288,6 +295,8 @@ var game = (function () {
         g.gold  = save.gold || 0;
         g.stash = copyInventory(save.stash);
         g.supplyStock = save.supplyStock ?? null;
+        g.npc.loadState(save.npc);
+        g.bellmarchStakesKnown = !!save.bellmarchStakesKnown;
 
         if (save.party && save.party.length > 0) {
           g.partyConfig = save.party.map(function (m) {
@@ -480,8 +489,9 @@ var game = (function () {
     // 1. Tear down any previous scene
     if (g.scene) { g.scene.dispose(); g.scene = null; }
 
-    // 1b. Pick a random weather for this stage and start the game loop.
-    g.weather = selectRandomWeather();
+    // 1b. Story weather and terrain are authored for the opening ruin.
+    var storyChapter = g.story ? g.story.getChapterIndex() : -1;
+    g.weather = storyChapter === 0 ? WEATHER_TYPES.rain : selectRandomWeather();
     if (typeof gameLoop !== 'undefined') {
       gameLoop.stop();   // clear any leftover callbacks from the previous battle
       gameLoop.start();
@@ -561,12 +571,14 @@ var game = (function () {
     }
 
     // 3. Generate stage
-    g.grid = createBattlefield(g.stage, new URLSearchParams(window.location.search));
+    g.grid = storyChapter === 0
+      ? createHillsideGrid('prologue')
+      : createBattlefield(g.stage, new URLSearchParams(window.location.search));
 
     // 4. Create allies from partyConfig (slots 1 and 2), falling back to AI presets
     var previousAllies = isNewGame ? [] : (g.allies || []);
     g.allies = [];
-    if (g.partyConfig && g.partyConfig.length > 1) {
+    if (storyChapter !== 0 && g.partyConfig && g.partyConfig.length > 1) {
       for (var a = 1; a < g.partyConfig.length; a++) {
         var m = g.partyConfig[a];
         if (m && m.race && m.classId) {
@@ -596,7 +608,7 @@ var game = (function () {
     }
     // Pad with AI presets if partyConfig did not fill all ally slots
     var aiIdx = 0;
-    while (g.allies.length < 2 && aiIdx < ALLY_PRESETS.length) {
+    while (storyChapter !== 0 && g.allies.length < 2 && aiIdx < ALLY_PRESETS.length) {
       var ally = createAlly(ALLY_PRESETS[aiIdx], g.player.level);
       ally.inventory = copyInventory(previousAllies[g.allies.length]?.inventory);
       g.allies.push(ally);
@@ -606,11 +618,15 @@ var game = (function () {
     if ((isNewGame && g.story) || savedDistrict) {
       if (savedDistrict) {
         g.story = savedDistrict.story ? new StoryManager(g) : null;
+        if (g.story && Number.isInteger(savedDistrict.storyChapter)) {
+          g.story.restoreChapter(savedDistrict.storyChapter);
+        }
         [g.player,...g.allies].forEach((unit,index) => {
           if (Number.isFinite(g.partyConfig[index]?.hp)) unit.hp = g.partyConfig[index].hp;
         });
       }
       openBellmarch(createBellmarchScenario(),savedDistrict);
+      g._pendingSave = null;
       return;
     }
 
@@ -627,8 +643,10 @@ var game = (function () {
 
     _placeBattleTeam(g.grid, [g.player].concat(g.allies), g.grid.playerSpawns);
     _placeBattleTeam(g.grid, g.enemies, g.grid.enemySpawns);
+    _configureStoryBattlefield(g.grid, storyChapter);
 
-    _mountBattle(allUnits, onVictory, onDefeat);
+    _mountBattle(allUnits, onVictory, onDefeat, undefined,
+      storyChapter === 0 ? { time: 0 } : {});
   }
 
   function _placeBattleTeam(grid, team, spawns) {
@@ -645,6 +663,52 @@ var game = (function () {
       unit.gridCol = tile.col;
       tile.unit = unit;
     });
+  }
+
+  function _configureStoryBattlefield(grid, chapterIndex) {
+    if (!grid.market || ![1, 2].includes(chapterIndex)) return;
+    var available = grid.tiles.flat().filter(function (tile) {
+      return tile.terrain.passable && !tile.unit && !tile.fire;
+    });
+    if (chapterIndex === 1) {
+      var hero = g.player;
+      var reachable = available.filter(function (tile) {
+        return grid.findPath(hero.gridRow, hero.gridCol, tile.row, tile.col);
+      });
+      reachable.sort(function (a, b) {
+        return Math.abs(a.row - hero.gridRow) + Math.abs(a.col - hero.gridCol) -
+          Math.abs(b.row - hero.gridRow) - Math.abs(b.col - hero.gridCol);
+      });
+      var civilian = reachable.find(function (tile) {
+        return Math.abs(tile.row - hero.gridRow) + Math.abs(tile.col - hero.gridCol) >= 3;
+      }) || reachable[0];
+      if (civilian) {
+        var refuge = reachable.filter(function (tile) {
+          return tile !== civilian && grid.findPath(civilian.row, civilian.col, tile.row, tile.col);
+        }).sort(function (a, b) {
+          return Math.abs(b.row - civilian.row) + Math.abs(b.col - civilian.col) -
+            Math.abs(a.row - civilian.row) - Math.abs(a.col - civilian.col);
+        })[0] || civilian;
+        grid.market.civilians = [{ id: 'survivor-tomas', name: 'Tomas',
+          row: civilian.row, col: civilian.col, refuge: [refuge.row, refuge.col], escort: true }];
+      }
+    } else {
+      var centerRow = Math.round((g.player.gridRow + g.enemies[0].gridRow) / 2);
+      var centerCol = Math.round((g.player.gridCol + g.enemies[0].gridCol) / 2);
+      available.sort(function (a, b) {
+        return Math.abs(a.row - centerRow) + Math.abs(a.col - centerCol) -
+          Math.abs(b.row - centerRow) - Math.abs(b.col - centerCol);
+      });
+      var fires = [];
+      available.forEach(function (tile) {
+        if (fires.length < 3 && fires.every(function (fire) {
+          return Math.abs(tile.row - fire.row) + Math.abs(tile.col - fire.col) > 1;
+        })) {
+          tile.fire = { rounds: 3, side: 'enemy' };
+          fires.push(tile);
+        }
+      });
+    }
   }
 
   function _mountBattle(allUnits, victory, defeat, roundStarted, options = {}) {
@@ -731,6 +795,18 @@ var game = (function () {
     g.district = new BellmarchSession(g,scenario,saved);
     g.district.returnToEditor = returnToEditor;
     g.district.open();
+  }
+
+  function enterStoryBellmarch() {
+    g.bellmarchStakesKnown = true;
+    var scenario = createBellmarchScenario();
+    var tomas = g.npc?.getNPCState('survivor-tomas');
+    if (tomas?.saved && !tomas.dead) {
+      scenario.district.npcs.push({ id: 'survivor-tomas', name: 'Tomas', refuge: 'refuge',
+        schedule: [{ minute: 0, anchor: 'refuge' }, { minute: 1260, anchor: 'refuge' }],
+        habitLine: 'I am still here because you refused to leave me behind.' });
+    }
+    openBellmarch(scenario);
   }
 
   function openBellmarchDemo(scenario = createBellmarchScenario(), returnToEditor) {
@@ -1123,6 +1199,7 @@ var game = (function () {
     g.partyConfig       = null;
     g.weather           = null;
     g.story             = null;
+    g.bellmarchStakesKnown = false;
     g.multiplayerActive = false;
     g.multiplayerIdx    = -1;
     if (typeof Multiplayer !== 'undefined') Multiplayer.disconnect();
@@ -1587,12 +1664,13 @@ var game = (function () {
   g.startBattle          = startBattle;
   g.playBellmarch        = openBellmarchDemo;
   g.beginDistrictFight   = beginDistrictFight;
+  g.enterStoryBellmarch  = enterStoryBellmarch;
   g.continueDistrictStory = function () {
     if (!g.story || !g.district || g.district.questNode().id !== 'complete') return;
     g.district.close();
     g.district = null;
-    var chapter = STORY_CHAPTERS[0];
-    g.ui.playCutscene(chapter.title,chapter.opening,() => startBattle(false));
+    var chapter = g.story.getCurrentChapter();
+    if (chapter) g.ui.playCutscene(chapter.title,g.story._resolveLines(chapter.opening),() => startBattle(false));
   };
   g.playEditorScenario   = playEditorScenario;
   g.onBackToTitle        = onBackToTitle;

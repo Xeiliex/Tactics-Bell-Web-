@@ -171,7 +171,7 @@ function showNPCDialogue(gameUI, npcManager, npcId, onComplete) {
   };
 
   // Start dialogue from NPC's first meet point or current node
-  renderDialogueNode(npc.firstMeet);
+  renderDialogueNode(npcManager.getOpeningNode ? npcManager.getOpeningNode(npcId) : npc.firstMeet);
 }
 
 /**
