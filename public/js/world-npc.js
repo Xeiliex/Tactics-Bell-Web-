@@ -143,6 +143,16 @@ var WORLD_NPCS = {
           { text: 'We need to stop them', next: null },
           { text: 'Is there anything else I should know?', next: 'rumors' }
         ]
+      },
+      'tomas-saved': {
+        speaker: 'Luna',
+        text: 'Tomas made it here alive. I will find him a safe room and a hot meal; nobody who escaped Alderbrook should have to face the night alone.',
+        choices: [{ text: 'Thank you, Luna.', next: 'greeting' }]
+      },
+      'tomas-dead': {
+        speaker: 'Luna',
+        text: 'I heard Tomas was lost in the Alderbrook fire. I will keep a place for him in the refuge all the same. The living need somewhere to grieve.',
+        choices: [{ text: 'We will remember him.', next: 'greeting' }]
       }
     },
     state: { visited: false, choices: {} },
@@ -548,6 +558,10 @@ NPCManager.prototype.getOpeningNode = function (npcId) {
     return 'origin-reveal';
   }
   var tomas = this.getNPCState('survivor-tomas');
+  if (state && !state.visited && tomas?.saved && !tomas.dead && npcId === 'merchant-luna') {
+    return 'tomas-saved';
+  }
+  if (state && !state.visited && tomas?.dead && npcId === 'merchant-luna') return 'tomas-dead';
   if (state && !state.visited && tomas?.saved && !tomas.dead &&
       ['ally-garren', 'ally-vespera'].includes(npcId)) return 'tomas-saved';
   if (state && !state.visited && tomas?.dead &&

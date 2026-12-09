@@ -205,6 +205,7 @@ Combat.prototype.advanceToCurrentUnit = function () {
   if (standingTile && standingTile.fire && unit.isAlive()) {
     statusMsgs.push(unit.name + ' took ' + unit.takeDamage(3) + ' damage from the fire.');
   }
+  this._tryTriggerStillbell(unit);
   statusMsgs.forEach(function (msg) { self.ui.showMessage(msg); });
   this._refreshTurnOrder();
   var local = this.localPlayerIndices === null ? !unit.isEnemy && !unit.isAlly :

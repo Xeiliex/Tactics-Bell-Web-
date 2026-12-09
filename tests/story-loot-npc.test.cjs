@@ -6,27 +6,45 @@ const vm = require('node:vm');
 
 const source = ['world-npc', 'story', 'combat'].map(name =>
   fs.readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+const terrainSource = ['data', 'grid', 'marketTerrain'].map(name =>
+  fs.readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
 
 function run(script) {
   vm.runInNewContext(source + '\n' + script, { assert });
 }
 
 test('Alderbrook victory records Tomas as saved when he survives', () => run(`
-  const game = { combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => true }] } };
+  const game = {
+    stage: 2,
+    combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => true }] },
+    distributeExp: () => null,
+    awardBattleGold() {},
+    ui: { playCutscene(_title, _lines, done) { done(); } },
+    visitSupplyShop(done) { done(); },
+    startBattle() {}
+  };
   game.npc = new NPCManager(game);
   const story = new StoryManager(game);
   story.restoreChapter(1);
-  assert.equal(story._resolveTomasOutcome(), true);
+  story.onBattleVictory(0);
   assert.equal(game.npc.getNPCState('survivor-tomas').saved, true);
   assert.equal(game.npc.getNPCState('survivor-tomas').dead, false);
 `));
 
 test('Alderbrook victory records Tomas killed by the fire when he dies', () => run(`
-  const game = { combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => false }] } };
+  const game = {
+    stage: 2,
+    combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => false }] },
+    distributeExp: () => null,
+    awardBattleGold() {},
+    ui: { playCutscene(_title, _lines, done) { done(); } },
+    visitSupplyShop(done) { done(); },
+    startBattle() {}
+  };
   game.npc = new NPCManager(game);
   const story = new StoryManager(game);
   story.restoreChapter(1);
-  assert.equal(story._resolveTomasOutcome(), true);
+  story.onBattleVictory(0);
   assert.equal(game.npc.getNPCState('survivor-tomas').saved, false);
   assert.equal(game.npc.getNPCState('survivor-tomas').dead, true);
   assert.equal(game.npc.getNPCState('survivor-tomas').deathCause, 'Alderbrook fire');
@@ -69,3 +87,12 @@ test('combat Stillbell trigger chimes once when Alina is critically wounded', ()
   assert.equal(combat._tryTriggerStillbell(alina), false);
   assert.equal(messages, 1);
 `));
+
+test('prologue uses the marked hillside variant for its ruin map', () => {
+  vm.runInNewContext(terrainSource + `
+    const grid = createHillsideGrid('prologue');
+    assert.equal(grid.size, 12);
+    assert.equal(grid.market.variant, 'prologue');
+    assert.equal(grid.getTile(1, 2).terrain, TERRAIN.FOREST);
+  `, { assert });
+});
