@@ -190,7 +190,7 @@ The game features a hybrid dialogue system combining story cutscenes, NPC conver
 - **Combat Banter** (`story.js` battleEvents): In-battle dialogue triggered by turn, enemy HP, weapon triangle, or terrain
 - **Speech Bubbles** (`scene.js`): In-world character dialogue during battles with auto-positioning
 
-For detailed documentation, see [`DIALOGUE_SYSTEM_IMPLEMENTATION.md`](./DIALOGUE_SYSTEM_IMPLEMENTATION.md).
+For detailed documentation, see [`DIALOGUE_SYSTEM_IMPLEMENTATION.md`](./docs/archive/DIALOGUE_SYSTEM_IMPLEMENTATION.md).
 
 | Order | Workstream | Acceptance |
 | --- | --- | --- |
@@ -408,4 +408,3 @@ az containerapp up \
 docker build -t tactics-bell .
 docker run -p 8080:8080 tactics-bell
 ```
-

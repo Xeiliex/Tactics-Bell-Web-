@@ -967,6 +967,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
       self.ui.showMessage(self._changeInitiative(target, skill) || target.name + ' already acts next.');
     } else if (skillType === 'heal') {
       var healed = target.healHp(result.damage);
+      if (self.isEncounterSkill(skill)) attacker.encounterUsed = true;
       self.ui.showFloatingNumber(target, '+' + healed, '#69FF47');
       self.ui.showMessage(attacker.name + ' healed ' + target.name + ' for ' + healed + ' HP!');
     } else if (result.miss) {

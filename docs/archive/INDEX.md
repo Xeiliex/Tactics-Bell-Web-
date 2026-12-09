@@ -15,7 +15,7 @@
 4. **Code Review:** [VERIFICATION_REPORT.md](./VERIFICATION_REPORT.md) (technical details)
 
 ### For Roadmap & Planning
-1. **📊 Product Roadmap:** [ROADMAP.md](./ROADMAP.md) - Phases 3-7, sequencing, timelines
+1. **📊 Product Roadmap:** [ROADMAP.md](../../ROADMAP.md) - Phases 3-7, sequencing, timelines
 2. **📈 Project Status:** [TACTICS_BELL_STATUS_REPORT.md](./TACTICS_BELL_STATUS_REPORT.md) - Current state
 3. **🎮 Editor Summary:** [PHASE1-2-SUMMARY.md](./PHASE1-2-SUMMARY.md) - Scenario editor features
 
@@ -26,7 +26,7 @@
 ### Strategic Planning
 | File | Purpose | Audience | Read Time |
 |------|---------|----------|-----------|
-| [**ROADMAP.md**](./ROADMAP.md) | ⭐ **Product phases 3-7, sequencing, timelines** | Designer, PM, Lead | 15 min |
+| [**ROADMAP.md**](../../ROADMAP.md) | ⭐ **Product phases 3-7, sequencing, timelines** | Designer, PM, Lead | 15 min |
 | [**TACTICS_BELL_STATUS_REPORT.md**](./TACTICS_BELL_STATUS_REPORT.md) | Current project snapshot (issues, PRs, metrics) | Designer, PM | 10 min |
 | [**PHASE1-2-SUMMARY.md**](./PHASE1-2-SUMMARY.md) | Scenario editor features (Phases 1-2) | Designer, Developer | 12 min |
 
@@ -43,7 +43,7 @@
 | [**UI_FIXES_PLAN.md**](./UI_FIXES_PLAN.md) | Implementation strategy & details | Developers | 8 min |
 | [**VERIFICATION_REPORT.md**](./VERIFICATION_REPORT.md) | Quality assurance & testing results | QA/Review | 7 min |
 | [**VISUAL_REFERENCE.md**](./VISUAL_REFERENCE.md) | Before/after layouts & metrics | Designers | 10 min |
-| [`public/css/style.css`](./public/css/style.css) | ⭐ **MODIFIED** - Main game UI styles | Developers | - |
+| [`public/css/style.css`](../../public/css/style.css) | ⭐ **MODIFIED** - Main game UI styles | Developers | - |
 
 ### Process & Workflow  
 | File | Purpose | Audience | Read Time |
@@ -58,7 +58,7 @@
 
 ### Designer / Product Owner
 **Roadmap & Planning:**
-- 📊 Start: [ROADMAP.md](./ROADMAP.md) - See phases 3-7 and sequencing
+- 📊 Start: [ROADMAP.md](../../ROADMAP.md) - See phases 3-7 and sequencing
 - 📈 Reference: [TACTICS_BELL_STATUS_REPORT.md](./TACTICS_BELL_STATUS_REPORT.md) - Current state
 - 🎮 Context: [PHASE1-2-SUMMARY.md](./PHASE1-2-SUMMARY.md) - What's already built
 
@@ -76,7 +76,7 @@
 4. Review: `public/css/style.css` - Examine code
 
 **Roadmap & Planning:**
-- Reference: [ROADMAP.md](./ROADMAP.md) - Upcoming issues and timelines
+- Reference: [ROADMAP.md](../../ROADMAP.md) - Upcoming issues and timelines
 
 ### QA / Tester
 1. Read: [VERIFICATION_REPORT.md](./VERIFICATION_REPORT.md) - See checks
@@ -86,7 +86,7 @@
 
 ### Project Manager
 **Roadmap & Planning:**
-1. 📊 Read: [ROADMAP.md](./ROADMAP.md) - See phases, priorities, timelines
+1. 📊 Read: [ROADMAP.md](../../ROADMAP.md) - See phases, priorities, timelines
 2. 📈 Review: [TACTICS_BELL_STATUS_REPORT.md](./TACTICS_BELL_STATUS_REPORT.md) - Current metrics
 3. Plan: Next issue sequencing based on dependencies
 4. Coordinate: Team based on recommended execution order

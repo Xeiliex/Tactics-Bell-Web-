@@ -1106,6 +1106,10 @@ var game = (function () {
     // Keep player level/EXP but reset HP and start the same stage again
     [g.player].concat(g.allies).forEach(function (unit, index) {
       unit.restoreHp();
+      unit.encounterUsed = false;
+      unit.statusEffects = { burn: 0, stun: 0 };
+      unit.hiddenInBrush = false;
+      unit.wetUntil = 0;
       if (g.partyConfig && g.partyConfig[index]) g.partyConfig[index].hp = unit.hp;
     });
     g.stillbellTriggered = false;

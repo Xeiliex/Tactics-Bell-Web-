@@ -83,7 +83,7 @@ test('AI healers heal the lowest-health eligible ally and end their turn', () =>
   [healer,ally,hurt,distant,enemy].forEach((unit,i) => {
     unit.gridRow = 0; unit.gridCol = i; grid.getTile(0,i).unit = unit;
   });
-  healer.skills = [{id:'heal',type:'heal',targetsAllies:true,range:2,power:1}];
+  healer.skills = [{id:'heal',type:'heal',targetsAllies:true,range:2,power:1,encounter:true}];
   ally.hp = Math.floor(ally.maxHp * .6);
   hurt.hp = 1;
   distant.hp = 1;
@@ -100,6 +100,12 @@ test('AI healers heal the lowest-health eligible ally and end their turn', () =>
   assert.equal(distant.hp, 1);
   assert.equal(advanced, 1);
   assert.equal(healer.hasActed, true);
+  assert.equal(healer.encounterUsed, true);
+  healer.hasActed = false;
+  hurt.hp = 1;
+  combat.doEnemyAttack = () => advanced++;
+  combat.runAITurn(healer);
+  assert.equal(hurt.hp, 1);
 `));
 
 test('failed ford after attacking ends the turn locally and in remote replay', () => verify(`
@@ -154,6 +160,10 @@ test('Continue restores story chapter, and retry restores the party and chapter 
   game.story._battleEventsUsed = {'1_0':true, '0_0':true};
   game.stillbellTriggered = true;
   game.player.hp = 0;
+  game.player.encounterUsed = true;
+  game.player.statusEffects = {burn:2,stun:1};
+  game.player.wetUntil = 5;
+  game.player.hiddenInBrush = true;
   game.allies.forEach(unit => { unit.hp = 0; });
   game.combat.onDefeat();
   game.ui.retry();
@@ -161,6 +171,11 @@ test('Continue restores story chapter, and retry restores the party and chapter 
   assert.equal(game.story._battleEventsUsed['1_0'], undefined);
   assert.equal(game.story._battleEventsUsed['0_0'], true);
   assert.ok([game.player,...game.allies].every(unit => unit.hp === unit.maxHp));
+  assert.equal(game.player.encounterUsed, false);
+  assert.equal(game.player.statusEffects.burn, 0);
+  assert.equal(game.player.statusEffects.stun, 0);
+  assert.equal(game.player.wetUntil, 0);
+  assert.equal(game.player.hiddenInBrush, false);
   assert.equal(game.story._chapterIdx, 1);
 `));
 
