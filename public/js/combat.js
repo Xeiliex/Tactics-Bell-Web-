@@ -262,6 +262,7 @@ Combat.prototype.nextUnit = function () {
   this.scene.clearHighlights();
   this.ui.hideActionMenu();
   this.ui.hideSkillMenu();
+  this.ui.hideWheelInventory?.();
 
   if (this.aimingPotion) this.ui.setPotionAiming(false);
   this.aimingPotion = false;

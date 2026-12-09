@@ -364,6 +364,7 @@ var game = (function () {
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         g.ui.hideActionMenu();
+        g.ui.hideWheelInventory();
       } else if (event.code === 'Space' && !event.repeat &&
           !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(event.target.tagName) && g.combat) {
         if ([COMBAT_STATE.PLAYER_SELECT, COMBAT_STATE.PLAYER_ACTION].includes(g.combat.state)) {

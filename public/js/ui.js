@@ -57,6 +57,8 @@ function GameUI(game) {
   if (closeBtn) {
     closeBtn.addEventListener('click', function () { self.hideMemoryWarning(); });
   }
+  var inventoryClose = document.getElementById('battle-inventory-close');
+  if (inventoryClose) inventoryClose.addEventListener('click', function () { self.hideWheelInventory(); });
 }
 
 // ─── Screen switching ─────────────────────────────────────────────────────────
@@ -1071,10 +1073,20 @@ GameUI.prototype.showSkillMenu = function (unit, onSkillSelect) {
 };
 
 GameUI.prototype.showWheelInventory = function (unit) {
-  var self = this;
   var items = unit.inventory || [];
-  var actions = [{ label: items.length ? items.map(worldItemName).join(', ') : 'Inventory empty', disabled: true }];
-  this._renderWheel(unit, actions, function () { self.showActionMenu(unit); });
+  var list = document.getElementById('battle-inventory-items');
+  list.replaceChildren();
+  (items.length ? items.map(worldItemName) : ['Inventory empty']).forEach(function (name) {
+    var item = document.createElement('li');
+    item.textContent = name;
+    list.appendChild(item);
+  });
+  document.getElementById('battle-inventory-name').textContent = unit.name + ' · Inventory';
+  document.getElementById('battle-inventory').hidden = false;
+};
+
+GameUI.prototype.hideWheelInventory = function () {
+  document.getElementById('battle-inventory').hidden = true;
 };
 
 GameUI.prototype.hideSkillMenu = function () {

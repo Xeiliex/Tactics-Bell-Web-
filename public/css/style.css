@@ -1199,6 +1199,34 @@ html, body {
 .mini-stat.status-icons { color: var(--orange); font-size: 12px; letter-spacing: 1px; }
 
 /* Action menu */
+#battle-inventory[hidden] { display: none; }
+#battle-inventory {
+  position: fixed;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(320px, 85vw);
+  max-height: 65vh;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid #c9a65a;
+  border-radius: 12px;
+  background: #293039;
+  color: #f5e6bf;
+  z-index: 21;
+}
+#battle-inventory h2 { margin: 0 36px 12px 0; font-size: 18px; }
+#battle-inventory ul { padding-left: 20px; }
+#battle-inventory-close {
+  float: right;
+  border: 1px solid #c9a65a;
+  border-radius: 50%;
+  background: #293039;
+  color: #f5e6bf;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
 #battle-ui #action-menu, #battle-ui #skill-menu { display: none; }
 #context-wheel {
   position: fixed;
