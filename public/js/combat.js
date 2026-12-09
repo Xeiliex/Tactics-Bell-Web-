@@ -488,10 +488,16 @@ Combat.prototype.handleTileClick = function (row, col) {
     // Select own unit
     var cur = this.currentUnit();
     if (clickedUnit && !clickedUnit.isEnemy && clickedUnit === cur) {
-      this.selectUnit(cur);
+      this.openActionWheel();
     } else if (clickedUnit) {
       this.ui.showUnitPanel(clickedUnit);
     }
+    return;
+  }
+
+  if (this.state === COMBAT_STATE.PLAYER_ACTION) {
+    if (clickedUnit === this.currentUnit()) this.openActionWheel();
+    else this.ui.hideActionMenu();
     return;
   }
 
@@ -543,6 +549,17 @@ Combat.prototype.handleTileClick = function (row, col) {
 
 // ─── Actions ─────────────────────────────────────────────────────────────────
 
+Combat.prototype.openActionWheel = function () {
+  var unit = this.currentUnit();
+  if (!unit || unit.hasActed || ![COMBAT_STATE.PLAYER_SELECT, COMBAT_STATE.PLAYER_ACTION].includes(this.state)) return;
+  this.selectedUnit = unit;
+  this.scene.setUnitGlow(unit, true);
+  this.scene.clearHighlights();
+  this.ui.showUnitPanel(unit);
+  this.state = COMBAT_STATE.PLAYER_ACTION;
+  this.ui.showActionMenu(unit);
+};
+
 Combat.prototype.selectUnit = function (unit) {
   if (this.selectedUnit) this.scene.setUnitGlow(this.selectedUnit, false);
   this.selectedUnit = unit;
@@ -571,6 +588,7 @@ Combat.prototype.selectUnit = function (unit) {
 Combat.prototype.beginMove = function (unit) {
   unit = unit || this.currentUnit();
   if (!unit || unit.hasMoved || unit !== this.currentUnit()) return;
+  this.ui.hideActionMenu();
   this.selectedUnit = unit;
   if (this.scene.setUnitGlow) this.scene.setUnitGlow(unit, true);
   this.state = COMBAT_STATE.PLAYER_MOVE;

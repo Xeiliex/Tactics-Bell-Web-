@@ -361,6 +361,21 @@ var game = (function () {
     }
 
     // Battle actions
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        g.ui.hideActionMenu();
+      } else if (event.code === 'Space' && !event.repeat &&
+          !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(event.target.tagName) && g.combat) {
+        if ([COMBAT_STATE.PLAYER_SELECT, COMBAT_STATE.PLAYER_ACTION].includes(g.combat.state)) {
+          event.preventDefault();
+          g.combat.openActionWheel();
+        }
+      }
+    });
+    document.addEventListener('pointerdown', function (event) {
+      var wheel = document.getElementById('context-wheel');
+      if (!wheel.classList.contains('hidden') && !wheel.contains(event.target)) g.ui.hideActionMenu();
+    });
     btn = getBtn('btn-move');
     if (btn) {
       btn.addEventListener('click', function () {
@@ -669,8 +684,12 @@ var game = (function () {
     if (options.time !== undefined) lightMarketSquare(g.scene,options.time);
 
     // 8. Set up click handler
-    g.scene.setClickHandler(function (row, col) {
-      if (g.combat) g.combat.handleTileClick(row, col);
+    g.scene.setClickHandler(function (row, col, right) {
+      if (!g.combat) return;
+      var unit = g.combat.currentUnit();
+      if (right) {
+        if (unit && row === unit.gridRow && col === unit.gridCol) g.combat.openActionWheel();
+      } else g.combat.handleTileClick(row, col);
     });
 
     // 9. Init combat
@@ -1518,8 +1537,12 @@ var game = (function () {
     g.ui.showCollateral(g.grid.market, true);
     g.scene.renderUnits(allUnits);
     g.scene.setWeather(g.weather.id);
-    g.scene.setClickHandler(function (row, col) {
-      if (g.combat) g.combat.handleTileClick(row, col);
+    g.scene.setClickHandler(function (row, col, right) {
+      if (!g.combat) return;
+      var unit = g.combat.currentUnit();
+      if (right) {
+        if (unit && row === unit.gridRow && col === unit.gridCol) g.combat.openActionWheel();
+      } else g.combat.handleTileClick(row, col);
     });
 
     // ── Init combat ───────────────────────────────────────────────────────

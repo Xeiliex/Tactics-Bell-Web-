@@ -2467,7 +2467,7 @@ GameScene.prototype.setClickHandler = function (callback) {
   if (this._removeBoardTaps) this._removeBoardTaps();
   var scene = this.scene;
   var canvas = this.engine.getRenderingCanvas();
-  this._removeBoardTaps = observeBattleTaps(canvas, function (evt) {
+  function pickBoard(evt, right) {
     var rect = canvas.getBoundingClientRect();
     var pick = scene.pick(evt.clientX - rect.left, evt.clientY - rect.top, function (mesh) {
       return mesh.isEnabled() && mesh.isVisible && mesh.isPickable && !!mesh.metadata;
@@ -2475,12 +2475,22 @@ GameScene.prototype.setClickHandler = function (callback) {
     if (pick.hit && pick.pickedMesh && pick.pickedMesh.metadata) {
       var meta = pick.pickedMesh.metadata;
       if (meta.battleUnit && meta.battleUnit.isAlive()) {
-        callback(meta.battleUnit.gridRow, meta.battleUnit.gridCol);
+        callback(meta.battleUnit.gridRow, meta.battleUnit.gridCol, right);
       } else if (meta.row !== undefined && meta.col !== undefined) {
-        callback(meta.row, meta.col);
+        callback(meta.row, meta.col, right);
       }
     }
-  });
+  }
+  var removeTaps = observeBattleTaps(canvas, pickBoard);
+  function rightClick(evt) {
+    evt.preventDefault();
+    pickBoard(evt, true);
+  }
+  canvas.addEventListener('contextmenu', rightClick);
+  this._removeBoardTaps = function () {
+    removeTaps();
+    canvas.removeEventListener('contextmenu', rightClick);
+  };
 };
 
 // ─── Cleanup (dispose scene on screen change) ────────────────────────────────

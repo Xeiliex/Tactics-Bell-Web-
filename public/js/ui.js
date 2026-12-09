@@ -868,7 +868,7 @@ GameUI.prototype.showCollateral = function (market, multiplayer, latest) {
 };
 
 GameUI.prototype.setCanSkip = function (enabled) {
-  document.getElementById('btn-wait').hidden = !enabled;
+  document.getElementById('btn-wait').hidden = true;
 };
 
 GameUI.prototype.updateTurnOrder = function (pending, current, round) {
@@ -957,38 +957,97 @@ GameUI.prototype._fillUnitPanel = function (unit) {
 
 // ─── Action / skill menus ─────────────────────────────────────────────────────
 
-GameUI.prototype.showActionMenu = function (unit) {
-  var menu = document.getElementById('action-menu');
-  var move = document.getElementById('btn-move');
-  if (move) move.hidden = !!unit.hasMoved;
-  var brush = document.getElementById('btn-hide-brush');
-  var tile = this.game.grid.getTile(unit.gridRow, unit.gridCol);
-  brush.hidden = !tile || tile.terrain !== TERRAIN.FOREST;
-  var combat = this.game.combat;
+function buildContextualActions(unit, combat, ui) {
+  var actions = [];
+  function add(label, run, disabled, title) {
+    actions.push({ label: label, run: run, disabled: !!disabled, title: title || '' });
+  }
+  if (!unit.hasMoved) add('Move', function () { combat.beginMove(unit); });
+  var targets = combat.grid.tilesInRange(unit.gridRow, unit.gridCol, unit.attackRange).some(function (tile) {
+    var target = combat.unitAt(tile.row, tile.col);
+    return target && target.isEnemy !== unit.isEnemy && target.isAlive() && combat.canAttackFrom(unit, target, null);
+  });
+  add('Attack', function () { combat.beginTargeting(null); }, !targets, targets ? '' : 'No valid targets in range and line of sight.');
+  add('Skills ▸', function () {
+    ui.showSkillMenu(unit, function (skill) { combat.beginTargeting(skill); });
+  }, !unit.skills.length, 'Choose a learned skill');
+  add('Inventory', function () { ui.showWheelInventory(unit); });
+  if ((unit.inventory || []).includes('healing-potion')) {
+    add('Throw potion', function () { combat.beginPotionThrow(); });
+  }
+  var tile = combat.grid.getTile(unit.gridRow, unit.gridCol);
+  if (tile && tile.terrain === TERRAIN.FOREST) add('Hide in brush', function () { combat.hideInBrush(); });
+  if (tile && !unit.hasMoved && combat.grid.passages) {
+    (combat.grid.passages.get(tile) || []).forEach(function (destination) {
+      if (!destination.unit && combat.movementPlan(unit, destination.row, destination.col)) {
+        add('Use ' + (tile.passageName || 'passage'), function () {
+          combat.doMove(unit, destination.row, destination.col);
+        });
+      }
+    });
+  }
   var loot = combat.lootAt(unit);
-  var take = document.getElementById('btn-loot-container');
-  take.hidden = !loot;
-  if (loot) take.textContent = loot.item === 'healing-potion' ? 'Take potion' : 'Take ' + worldItemName(loot.item);
-  document.getElementById('btn-throw-potion').hidden = !(unit.inventory || []).includes('healing-potion');
-  var doors = document.getElementById('door-actions');
-  doors.replaceChildren();
+  if (loot) add('Take ' + worldItemName(loot.item), function () { combat.takeWorldItem(unit); });
   combat.adjacentLocks(unit).forEach(function (door) {
     var access = combat.lockAccess(unit, door);
+    var name = door.name || 'door';
+    add(access && access.key ? 'Unlock ' + name : 'Pick ' + name + ' · DC ' + (door.lockDC || 12),
+      function () { combat.tryLock(unit, door.id); }, !access,
+      access ? '' : 'Training, tools or matching key required');
+  });
+  add('End turn', function () { combat.doWait(); });
+  return actions;
+}
+
+GameUI.prototype._renderWheel = function (unit, actions, back) {
+  var wheel = document.getElementById('context-wheel');
+  var scene = this.game.scene;
+  var nodes = scene && scene._unitNodes[unit.id];
+  if (!nodes || !(nodes.body || nodes.model) || !scene.scene || !scene.scene.activeCamera) return;
+  var canvas = scene.engine.getRenderingCanvas();
+  var rect = canvas.getBoundingClientRect();
+  var pos = (nodes.body || nodes.model).getAbsolutePosition().clone();
+  pos.y += 0.55;
+  var projected = BABYLON.Vector3.Project(pos, BABYLON.Matrix.Identity(),
+    scene.scene.getTransformMatrix(),
+    scene.scene.activeCamera.viewport.toGlobal(scene.engine.getRenderWidth(), scene.engine.getRenderHeight()));
+  var x = rect.left + projected.x * rect.width / scene.engine.getRenderWidth();
+  var y = rect.top + projected.y * rect.height / scene.engine.getRenderHeight();
+  wheel.style.left = Math.max(Math.min(140, window.innerWidth / 2), Math.min(window.innerWidth - 140, x)) + 'px';
+  wheel.style.top = Math.max(Math.min(140, window.innerHeight / 2), Math.min(window.innerHeight - 140, y)) + 'px';
+  wheel.replaceChildren();
+  var self = this;
+  actions.forEach(function (action, i) {
+    var angle = -Math.PI / 2 + i * Math.PI * 2 / actions.length;
     var button = document.createElement('button');
     button.type = 'button';
-    button.className = 'action-btn';
-    var name = door.name || 'door';
-    button.textContent = access && access.key ? 'Unlock ' + name + ' with key' :
-      'Pick ' + name + ' · DC ' + (door.lockDC || 12);
-    button.disabled = !access;
-    if (!access) button.textContent += ' · training, tools or matching key required';
-    button.onclick = function () { combat.tryLock(unit, door.id); };
-    doors.appendChild(button);
+    button.className = 'wheel-action';
+    button.textContent = action.label;
+    button.title = action.title;
+    button.disabled = action.disabled;
+    button.style.setProperty('--x', Math.cos(angle) * 112 + 'px');
+    button.style.setProperty('--y', Math.sin(angle) * 112 + 'px');
+    button.addEventListener('click', function () {
+      self.hideActionMenu();
+      action.run();
+    });
+    wheel.appendChild(button);
   });
-  doors.hidden = !doors.childElementCount;
-  menu.classList.remove('hidden');
-  anime({ targets: '#action-menu .action-btn', translateX: [30, 0], opacity: [0, 1],
-    duration: 250, delay: anime.stagger(50), easing: 'easeOutQuart' });
+  var close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'wheel-close';
+  close.textContent = back ? '← Back' : '✕';
+  close.setAttribute('aria-label', back ? 'Back to actions' : 'Close actions');
+  close.addEventListener('click', function () {
+    if (back) back(); else self.hideActionMenu();
+  });
+  wheel.appendChild(close);
+  wheel.classList.remove('hidden');
+};
+
+GameUI.prototype.showActionMenu = function (unit) {
+  if (!unit || !this.game.combat) return;
+  this._renderWheel(unit, buildContextualActions(unit, this.game.combat, this));
 };
 
 GameUI.prototype.setPotionAiming = function (active) {
@@ -997,33 +1056,25 @@ GameUI.prototype.setPotionAiming = function (active) {
 
 GameUI.prototype.hideActionMenu = function () {
   document.getElementById('action-menu').classList.add('hidden');
+  document.getElementById('context-wheel').classList.add('hidden');
 };
 
 GameUI.prototype.showSkillMenu = function (unit, onSkillSelect) {
-  this.hideActionMenu();
-  var menu = document.getElementById('skill-menu');
-  var list = document.getElementById('skill-list');
-  list.innerHTML = '';
-
-  var game = this.game;
-  unit.skills.forEach(function (skill) {
-    var btn = document.createElement('button');
-    btn.className   = 'action-btn skill-btn';
+  var self = this;
+  var actions = unit.skills.map(function (skill) {
     var encounter = !!skill.encounter || skill.power >= 1.8;
     var exhausted = encounter && unit.encounterUsed;
-    btn.textContent = skill.emoji + ' ' + skill.name + (exhausted ? ' — USED' : encounter ? ' — ENCOUNTER' : '');
-    btn.title       = skill.desc + (exhausted ? ' Already used this battle.' : '');
-    btn.disabled = exhausted;
-    btn.addEventListener('click', function () {
-      game.ui.hideSkillMenu();
-      onSkillSelect(skill);
-    });
-    list.appendChild(btn);
+    return { label: skill.emoji + ' ' + skill.name, title: skill.desc + (exhausted ? ' Already used this battle.' : ''),
+      disabled: exhausted, run: function () { onSkillSelect(skill); } };
   });
+  this._renderWheel(unit, actions, function () { self.showActionMenu(unit); });
+};
 
-  menu.classList.remove('hidden');
-  anime({ targets: '#skill-list .action-btn', translateX: [30, 0], opacity: [0, 1],
-    duration: 250, delay: anime.stagger(50), easing: 'easeOutQuart' });
+GameUI.prototype.showWheelInventory = function (unit) {
+  var self = this;
+  var items = unit.inventory || [];
+  var actions = [{ label: items.length ? items.map(worldItemName).join(', ') : 'Inventory empty', disabled: true }];
+  this._renderWheel(unit, actions, function () { self.showActionMenu(unit); });
 };
 
 GameUI.prototype.hideSkillMenu = function () {
@@ -1112,6 +1163,11 @@ GameUI.prototype._buildPartyCard = function (unit) {
       unit.hp + ' / ' + unit.maxHp +
     '</div>';
   card.querySelector('.party-card-name').textContent = unit.name;
+  var self = this;
+  card.addEventListener('click', function () {
+    var combat = self.game.combat;
+    if (combat && combat.currentUnit() === unit) combat.openActionWheel();
+  });
   var status = card.querySelector('.party-card-status');
   var badges = [];
   if (typeof unit.isBloodied === 'function' && unit.isBloodied()) badges.push('B');
