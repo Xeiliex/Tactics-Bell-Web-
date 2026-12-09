@@ -1,0 +1,294 @@
+[
+  {
+    "attacker": {
+      "classId": "mage",
+      "mag": 16,
+      "atk": 5,
+      "def": 4,
+      "res": 3,
+      "skills": [
+        {
+          "id": "fireball",
+          "name": "Fireball",
+          "emoji": "🔥",
+          "type": "magic",
+          "power": 1.5,
+          "range": 3,
+          "desc": "Hurl a blazing fireball."
+        }
+      ]
+    },
+    "target": {
+      "classId": "warrior",
+      "mag": 3,
+      "atk": 14,
+      "def": 9,
+      "res": 4,
+      "skills": []
+    },
+    "skill": {
+      "id": "fireball",
+      "name": "Fireball",
+      "emoji": "🔥",
+      "type": "magic",
+      "power": 1.5,
+      "range": 3,
+      "desc": "Hurl a blazing fireball."
+    },
+    "roll": 1,
+    "variance": 0.5,
+    "terrainBonus": 0,
+    "cover": 0,
+    "weather": 0,
+    "expected": {
+      "damage": 0,
+      "roll": 1,
+      "crit": false,
+      "miss": true,
+      "cover": 0
+    }
+  },
+  {
+    "attacker": {
+      "classId": "mage",
+      "mag": 16,
+      "atk": 5,
+      "def": 4,
+      "res": 3,
+      "skills": [
+        {
+          "id": "fireball",
+          "name": "Fireball",
+          "emoji": "🔥",
+          "type": "magic",
+          "power": 1.5,
+          "range": 3,
+          "desc": "Hurl a blazing fireball."
+        }
+      ]
+    },
+    "target": {
+      "classId": "warrior",
+      "mag": 3,
+      "atk": 14,
+      "def": 9,
+      "res": 4,
+      "skills": []
+    },
+    "skill": {
+      "id": "fireball",
+      "name": "Fireball",
+      "emoji": "🔥",
+      "type": "magic",
+      "power": 1.5,
+      "range": 3,
+      "desc": "Hurl a blazing fireball."
+    },
+    "roll": 20,
+    "variance": 0.95,
+    "terrainBonus": 0,
+    "cover": 2,
+    "weather": -2,
+    "expected": {
+      "damage": 29,
+      "roll": 20,
+      "crit": true,
+      "miss": false,
+      "cover": 2,
+      "triangle": 0.8
+    }
+  },
+  {
+    "attacker": {
+      "classId": "mage",
+      "mag": 16,
+      "atk": 5,
+      "def": 4,
+      "res": 3,
+      "skills": [
+        {
+          "id": "fireball",
+          "name": "Fireball",
+          "emoji": "🔥",
+          "type": "magic",
+          "power": 1.5,
+          "range": 3,
+          "desc": "Hurl a blazing fireball."
+        }
+      ]
+    },
+    "target": {
+      "classId": "cleric",
+      "mag": 12,
+      "atk": 6,
+      "def": 6,
+      "res": 9,
+      "skills": [
+        {
+          "id": "smite",
+          "name": "Smite",
+          "emoji": "⚡",
+          "type": "magic",
+          "power": 1.5,
+          "range": 2,
+          "desc": "Call down divine wrath upon a foe."
+        }
+      ]
+    },
+    "skill": {
+      "id": "fireball",
+      "name": "Fireball",
+      "emoji": "🔥",
+      "type": "magic",
+      "power": 1.5,
+      "range": 3,
+      "desc": "Hurl a blazing fireball."
+    },
+    "roll": 12,
+    "variance": 0.4,
+    "terrainBonus": 0,
+    "cover": 2,
+    "weather": -1,
+    "expected": {
+      "damage": 25,
+      "roll": 12,
+      "crit": false,
+      "miss": false,
+      "cover": 2,
+      "triangle": 1.25
+    }
+  },
+  {
+    "attacker": {
+      "classId": "warrior",
+      "mag": 3,
+      "atk": 14,
+      "def": 9,
+      "res": 4,
+      "skills": []
+    },
+    "target": {
+      "classId": "mage",
+      "mag": 16,
+      "atk": 5,
+      "def": 4,
+      "res": 3,
+      "skills": [
+        {
+          "id": "fireball",
+          "name": "Fireball",
+          "emoji": "🔥",
+          "type": "magic",
+          "power": 1.5,
+          "range": 3,
+          "desc": "Hurl a blazing fireball."
+        }
+      ]
+    },
+    "skill": null,
+    "roll": 12,
+    "variance": 0.1,
+    "terrainBonus": 2,
+    "cover": 0,
+    "weather": 0,
+    "expected": {
+      "damage": 13,
+      "roll": 12,
+      "crit": false,
+      "miss": false,
+      "cover": 0,
+      "triangle": 1.25
+    }
+  },
+  {
+    "attacker": {
+      "classId": "warrior",
+      "mag": 3,
+      "atk": 14,
+      "def": 9,
+      "res": 4,
+      "skills": []
+    },
+    "target": {
+      "classId": "cleric",
+      "mag": 12,
+      "atk": 6,
+      "def": 6,
+      "res": 9,
+      "skills": [
+        {
+          "id": "smite",
+          "name": "Smite",
+          "emoji": "⚡",
+          "type": "magic",
+          "power": 1.5,
+          "range": 2,
+          "desc": "Call down divine wrath upon a foe."
+        }
+      ]
+    },
+    "skill": null,
+    "roll": 5,
+    "variance": 0.3,
+    "terrainBonus": 2,
+    "cover": 2,
+    "weather": -1,
+    "expected": {
+      "damage": 0,
+      "roll": 5,
+      "crit": false,
+      "miss": true,
+      "cover": 2
+    }
+  },
+  {
+    "attacker": {
+      "classId": "cleric",
+      "mag": 12,
+      "atk": 6,
+      "def": 6,
+      "res": 9,
+      "skills": [
+        {
+          "id": "smite",
+          "name": "Smite",
+          "emoji": "⚡",
+          "type": "magic",
+          "power": 1.5,
+          "range": 2,
+          "desc": "Call down divine wrath upon a foe."
+        }
+      ]
+    },
+    "target": {
+      "classId": "warrior",
+      "mag": 3,
+      "atk": 14,
+      "def": 9,
+      "res": 4,
+      "skills": []
+    },
+    "skill": {
+      "id": "smite",
+      "name": "Smite",
+      "emoji": "⚡",
+      "type": "magic",
+      "power": 1.5,
+      "range": 2,
+      "desc": "Call down divine wrath upon a foe."
+    },
+    "roll": 16,
+    "variance": 0.7,
+    "terrainBonus": 0,
+    "cover": 0,
+    "weather": 0,
+    "expected": {
+      "damage": 21,
+      "roll": 16,
+      "crit": false,
+      "miss": false,
+      "cover": 0,
+      "triangle": 1.25
+    }
+  }
+]

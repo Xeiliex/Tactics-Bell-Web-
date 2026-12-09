@@ -32,7 +32,7 @@ function createBellmarchScenario() {
   var size = BELLMARCH_SIZE;
   var terrain = Array.from({length: size}, (_, row) => Array.from({length: size}, (_, col) =>
     row === 0 || col === 0 || row === size - 1 || col === size - 1 ? 'void' :
-      col === 25 ? 'water' : (row < 6 && col < 12 || row > 37 && col > 32) ? 'forest' : 'grass'));
+      (row < 6 && col < 12 || row > 37 && col > 32) ? 'forest' : 'grass'));
   var market = { roads: [], floors: [], buildings: [], features: [], furnishings: [],
     braziers: [], areas: [], links: [], loot: [], losses: {} };
   market.marketSquare = {
@@ -43,6 +43,17 @@ function createBellmarchScenario() {
   [[25,11],[25,14],[26,18],[27,20],[31,11],[33,11],[34,17],[34,21],[36,14],[37,17]]
     .forEach(([row,col]) => { terrain[row][col] = 'forest'; });
 
+  market.riverPath = [];
+  var riverCol = 23;
+  for (var row = 1; row < size - 1; row++) {
+    var bend = new Map([[7,24],[12,25],[19,26],[23,27],[26,25],[34,24],[40,22]]).get(row) ?? riverCol;
+    market.riverPath.push([row,riverCol]);
+    while (riverCol !== bend) {
+      riverCol += Math.sign(bend - riverCol);
+      market.riverPath.push([row,riverCol]);
+    }
+  }
+  market.riverPath.forEach(([row,col]) => { terrain[row][col] = 'water'; });
   var streets = new Set();
   function street(start, end) {
     var [row, col] = start;
@@ -53,8 +64,14 @@ function createBellmarchScenario() {
       col += Math.sign(end[1] - col);
     }
   }
-  street([29, 5], [29, 43]);
-  street([16, 8], [16, 34]);
+  street([31,5],[31,9]);
+  street([31,9],[29,9]);
+  street([29,9],[29,40]);
+  street([29,40],[32,40]);
+  street([32,40],[32,43]);
+  street([18,8],[18,12]);
+  street([18,12],[16,12]);
+  street([16,12],[16,34]);
   street([16, 12], [39, 12]);
   street([16, 20], [29, 20]);
   street([28, 36], [29, 36]);
@@ -62,11 +79,10 @@ function createBellmarchScenario() {
     var [row, col] = key.split(',').map(Number);
     var ports = new Set(MARKET_DIRECTIONS.flatMap(([dr, dc], index) =>
       streets.has(bellmarchKey(row + dr, col + dc)) ? [index] : []));
-    var bridge = col === 25;
+    var bridge = terrain[row][col] === 'water';
     terrain[row][col] = bridge ? 'stone_floor' : 'cobblestone_road';
     market.roads.push({row, col, ...marketRoadPiece(ports), ...(bridge ? { bridge: true } : {})});
   });
-  market.riverPath = Array.from({length: 46}, (_, index) => [index + 1, 25]);
 
   var anchors = {
     market: { name: 'Market square', cell: [30, 14] },
@@ -89,6 +105,7 @@ function createBellmarchScenario() {
   [
     [32, 10, 1], [33, 13, 3], [24, 19, 1], [32, 19, 0],
     [35, 19, 0], [25, 31, 2], [35, 10, 1], [37, 14, 3], [27, 21, 3], [28, 19, 2],
+    [30,6,2], [32,7,0], [34,8,1], [36,8,1], [38,10,1], [38,16,3], [34,38,0], [33,42,0],
   ].forEach(([row, col, direction]) => {
     stampTownBuilding(market, size, row, col, direction,
       (r, c) => terrain[r]?.[c] === 'grass' || terrain[r]?.[c] === 'cobblestone_road', {backDoor: false});

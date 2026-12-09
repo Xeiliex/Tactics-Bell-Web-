@@ -13,6 +13,12 @@ test('Bellmarch is a connected 48×48 district with a timed audience entrance an
   const state = createBellmarchState(scenario);
   assert.equal(scenario.width,48);
   assert.equal(validateBellmarch(scenario).length,0);
+  assert.ok(new Set(scenario.market.riverPath.map(([,col]) => col)).size > 3);
+  assert.ok(scenario.market.riverPath.slice(1).every(([r,c],index) => {
+    const [previousRow,previousCol] = scenario.market.riverPath[index];
+    return Math.abs(r - previousRow) + Math.abs(c - previousCol) === 1;
+  }));
+  assert.equal(scenario.market.roads.filter(road => road.bridge).length,2);
   const at = id => scenario.district.anchors[id].cell;
   const day = buildBellmarchGrid(scenario,state);
   assert.ok(day.findPath(...at('market'),...at('archive')));

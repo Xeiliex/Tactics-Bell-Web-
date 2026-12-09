@@ -50,6 +50,7 @@
         <button class="workspace-control" id="btn-quick-match" type="button">Quick Battle</button>
         <button class="workspace-control" id="btn-story-mode" type="button">Story Mode</button>
         <button class="workspace-control workspace-primary" id="btn-bellmarch" type="button">Explore Bellmarch</button>
+        <a class="workspace-control" href="street-lab/index.html">Street Lab</a>
         <button class="workspace-control" id="btn-new-game" type="button">Custom Campaign</button>
         <button class="workspace-control" id="btn-multiplayer" type="button">Multiplayer</button>
         <button class="workspace-control hidden" id="btn-continue-game" type="button">Resume Journey</button>
@@ -83,8 +84,10 @@
         <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
         <button id="bellmarch-story" hidden>Continue story</button>
       </div>
-      <div id="bellmarch-message" role="status"></div>
     </aside>
+    <details class="bellmarch-events" open><summary>World events</summary>
+      <ol id="bellmarch-message" role="log" aria-label="World events"></ol>
+    </details>
     <dialog id="bellmarch-dialog">
       <p id="bellmarch-dialog-text"></p>
       <div id="bellmarch-dialog-choices" class="bellmarch-controls"></div>

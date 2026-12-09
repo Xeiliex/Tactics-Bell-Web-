@@ -44,7 +44,7 @@ BattleCameraRig.prototype.setUnits = function (units) {
 
 BattleCameraRig.prototype.refreshModes = function () {
   this.modeControl.replaceChildren(new Option('Free Cam', ''));
-  this.units.filter(unit => unit.isAlive()).forEach(unit => {
+  this.units.filter(unit => unit.isAlive() && !unit.civilian).forEach(unit => {
     this.modeControl.add(new Option('Follow ' + unit.name, String(unit.id)));
   });
   this.modeControl.value = this.followed ? String(this.followed.id) : '';
@@ -85,6 +85,7 @@ BattleCameraRig.prototype.refitAfterResize = function () {
 };
 
 BattleCameraRig.prototype.follow = function (unit) {
+  if (unit?.civilian) return;
   this.endAction();
   var camera = this.camera;
   if (unit && !this.followed) {

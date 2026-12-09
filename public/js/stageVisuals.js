@@ -250,14 +250,14 @@ function addStageWater(scene, base, pitch, terrain, row, col, route) {
         flow = world.y + .37 * sin(world.x * 2.);
         across = world.x;
       }
-      float speed = mode < 1.5 ? .64 : .12;
-      float ripple = sin(flow*29. - time*speed*29. + 1.6*sin(across*23. + flow*3.));
-      ripple += .50 * cos(flow*44. - time*speed*44. - sin(across*37.)*2.);
+      float speed = mode < 1.5 ? .23 : .09;
+      float ripple = sin(flow*18. - time*speed*18. + 1.1*sin(across*15. + flow*3.));
+      ripple += .36 * cos(flow*31. - time*speed*31. - sin(across*27.)*1.4);
       float light = smoothstep(.23,1.38,ripple);
       float glint = smoothstep(1.20,1.47,ripple) * (.3+.7*pow(abs(sin(across*54.+flow*5.)),5.));
       vec3 deep = mode > 1.5 ? vec3(.06,.23,.31) : vec3(.055,.26,.32);
       if (mode > .5 && mode < 1.5) deep = vec3(.09,.33,.36);
-      gl_FragColor = vec4(deep + light*vec3(.06,.18,.23) + glint*vec3(.28,.42,.43),1.);
+      gl_FragColor = vec4(deep + light*vec3(.05,.12,.14) + glint*vec3(.16,.24,.25),1.);
     }
   `, ['pitch', 'mode', 'phase', 'time', 'inlet', 'outlet', 'cell']);
   var mode = terrain === 'fountain' ? 4 : terrain === 'ice' ? 3 : route ? (terrain === 'shallow water' ? 1 : 0) : 2;

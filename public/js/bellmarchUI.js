@@ -9,6 +9,7 @@ function BellmarchSession(game, scenario, saved) {
   this.people = new Map();
   this.routes = new Map();
   this.timer = null;
+  this.events = [];
 }
 
 BellmarchSession.prototype.open = function () {
@@ -47,6 +48,7 @@ BellmarchSession.prototype.open = function () {
   this.clockRemainder = 0;
   this.lastTick = performance.now();
   this.bind();
+  this.renderEvents();
   this.refresh();
   this.timer = setInterval(() => this.tick(),180);
 };
@@ -200,7 +202,7 @@ BellmarchSession.prototype.step = function (unit, target) {
   if (index >= 0) this.state.party[index] = [next.row,next.col];
   if (this.scene.engine) {
     unit.bellmarchMoving = true;
-    this.scene.moveUnit(unit,() => { unit.bellmarchMoving = false; },[next]);
+    this.scene.moveUnit(unit,() => { unit.bellmarchMoving = false; },[next],'walk');
   }
   return true;
 };
@@ -222,7 +224,7 @@ BellmarchSession.prototype.tick = function () {
     if (unit.bellmarchMoving || this.step(unit,cell)) break;
     else {
       this.routes.delete(index);
-      if (!bellmarchAt(this.state.party[index],cell)) this.message(unit.name + ' cannot reach that destination.');
+      this.message(unit.name + (bellmarchAt(this.state.party[index],cell) ? ' arrived.' : ' cannot reach that destination.'));
     }
   }
   this.scenario.district.npcs.forEach(npc => {
@@ -301,7 +303,22 @@ BellmarchSession.prototype.shopAvailable = function () {
 };
 
 BellmarchSession.prototype.message = function (message) {
-  document.getElementById('bellmarch-message').textContent = message;
+  var line = bellmarchTime(this.state.minute) + ' · ' + message;
+  if (this.events.at(-1) === line) return;
+  this.events.push(line);
+  if (this.events.length > 60) this.events.shift();
+  this.renderEvents();
+};
+
+BellmarchSession.prototype.renderEvents = function () {
+  var log = document.getElementById('bellmarch-message');
+  var atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 12;
+  log.replaceChildren(...this.events.map(line => {
+    var item = document.createElement('li');
+    item.textContent = line;
+    return item;
+  }));
+  if (atEnd) log.scrollTop = log.scrollHeight;
 };
 
 BellmarchSession.prototype.refresh = function () {
@@ -375,6 +392,7 @@ BellmarchSession.prototype.interact = function () {
     else (node.choices?.length ? node.choices : [{label:'Continue'}]).forEach((choice,index) =>
       button(choice.label,() => {
         if (advanceBellmarchQuest(this.scenario,this.state,index) && node.kind === 'escort') delete this.state.escort;
+        this.message(lines.at(-1) || anchor.name);
         dialog.close();
       }));
     button('Close',() => dialog.close());

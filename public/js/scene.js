@@ -1949,6 +1949,7 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
     return;
   }
   var jumping = traversal === 'jump';
+  var walking = traversal === 'walk';
   var frames = jumping ? 30 : 20;
   var scene  = this.scene;
   var ease   = new BABYLON.CubicEase();
@@ -1958,9 +1959,13 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
     var start = mesh.position.clone();
     var end = new BABYLON.Vector3(pos.x + xOffset, pos.y + yOffset, pos.z);
     var keys = [{ frame: 0, value: start }];
-    if (arc) {
+    if (arc || walking) {
       var midpoint = BABYLON.Vector3.Lerp(start, end, 0.5);
       midpoint.y += arc;
+      if (walking) {
+        midpoint.x += (end.z - start.z) * .075;
+        midpoint.z -= (end.x - start.x) * .075;
+      }
       keys.push({ frame: frames / 2, value: midpoint });
     }
     keys.push({ frame: frames, value: end });
@@ -1991,7 +1996,7 @@ GameScene.prototype._moveUnitTo = function (unit, tile, onDone, traversal) {
     );
     animModel.setKeys(positionKeys(node.model, 0, node.groundOffset || 0,
       jumping ? jumpArc : traversal === 'vault' ? 0.29 : traversal === 'ford' ? -0.055 : 0));
-    animModel.setEasingFunction(ease);
+    if (!walking) animModel.setEasingFunction(ease);
 
     node.model.animations = [animModel];
     // Animate weapon alongside model
