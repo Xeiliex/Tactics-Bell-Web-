@@ -476,13 +476,21 @@ Combat.prototype.checkEndConditions = function () {
 /**
  * Called by the scene's click handler.
  */
-Combat.prototype.handleTileClick = function (row, col) {
+Combat.prototype.handleTileClick = function (row, col, rightClick) {
   if (this.state === COMBAT_STATE.EXECUTING || this.state === COMBAT_STATE.DONE) return;
   if (this.state === COMBAT_STATE.ENEMY_TURN)  return;
   if (this.state === COMBAT_STATE.ALLY_TURN)   return;
   if (this.state === COMBAT_STATE.REMOTE_TURN) return;
 
   var clickedUnit = this.unitAt(row, col);
+  if (rightClick && (clickedUnit !== this.currentUnit() ||
+      (this.state !== COMBAT_STATE.PLAYER_SELECT && this.state !== COMBAT_STATE.PLAYER_ACTION))) return;
+
+  if (this.state === COMBAT_STATE.PLAYER_ACTION) {
+    if (clickedUnit === this.currentUnit()) this.ui.showActionMenu(clickedUnit);
+    else this.ui.hideActionMenu();
+    return;
+  }
 
   if (this.state === COMBAT_STATE.PLAYER_SELECT) {
     // Select own unit
@@ -549,28 +557,14 @@ Combat.prototype.selectUnit = function (unit) {
   this.scene.setUnitGlow(unit, true);
   this.ui.showUnitPanel(unit);
 
-  if (!unit.hasMoved) {
-    this.state = COMBAT_STATE.PLAYER_MOVE;
-    this.movableTiles = this.moveOptions(unit);
-    // Filter out tiles occupied by other units
-    var self = this;
-    this.movableTiles = this.movableTiles.filter(function (t) {
-      return !self.unitAt(t.row, t.col);
-    });
-    this.scene.highlightTiles(this.movableTiles, 'move');
-    // Also highlight the unit's own tile as selected
-    this.scene.highlightTiles([this.grid.getTile(unit.gridRow, unit.gridCol)].concat(this.movableTiles), 'move');
-    this.ui.showMessage('Choose where to move ' + unit.name + '.');
-  } else {
-    // Already moved — go straight to action
-    this.state = COMBAT_STATE.PLAYER_ACTION;
-    this.ui.showActionMenu(unit);
-  }
+  this.state = COMBAT_STATE.PLAYER_ACTION;
+  this.ui.showActionMenu(unit);
 };
 
 Combat.prototype.beginMove = function (unit) {
   unit = unit || this.currentUnit();
   if (!unit || unit.hasMoved || unit !== this.currentUnit()) return;
+  this.ui.hideActionMenu();
   this.selectedUnit = unit;
   if (this.scene.setUnitGlow) this.scene.setUnitGlow(unit, true);
   this.state = COMBAT_STATE.PLAYER_MOVE;

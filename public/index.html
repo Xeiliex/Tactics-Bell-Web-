@@ -245,6 +245,16 @@
         <div id="skill-list"></div>
         <button class="action-btn back-btn" id="btn-cancel-skill">↩ Back</button>
       </div>
+      <div id="context-wheel" class="hidden" role="group" aria-label="Character actions">
+        <div id="context-wheel-items"></div>
+        <button id="context-wheel-back" type="button" hidden>← Back</button>
+        <button id="context-wheel-close" type="button" aria-label="Close actions">✕</button>
+      </div>
+      <div id="battle-inventory" class="hidden" role="dialog" aria-label="Character inventory">
+        <button id="battle-inventory-close" type="button" aria-label="Close inventory">✕</button>
+        <h2>Inventory</h2>
+        <div id="battle-inventory-items"></div>
+      </div>
 
       <!-- Debug frame counter -->
       <div id="debug-fps"><span id="debug-fps-rate">FPS: --</span><br><span id="debug-fps-frame">Frame: 0</span></div>
