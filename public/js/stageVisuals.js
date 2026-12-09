@@ -30,11 +30,13 @@ function stageNormalTexture(scene, name, size, relief, strength) {
 
 function applyKeepGround(mesh, terrain, row, col, pitch) {
   var stone = terrain === 'stone_floor' || terrain === 'stone floor';
-  if (!stone && terrain !== 'grass' && terrain !== 'forest') return false;
+  var bank = terrain === 'riverbank';
+  var earth = bank || terrain === 'dirt_path' || terrain === 'dirt path';
+  if (!stone && !earth && terrain !== 'grass' && terrain !== 'forest') return false;
   var scene = mesh.getScene();
   var materials = keepGroundMaterials.get(scene);
   if (!materials) { materials = {}; keepGroundMaterials.set(scene, materials); }
-  var key = stone ? 'flagstone' : 'meadow';
+  var key = stone ? 'flagstone' : bank ? 'riverbank' : earth ? 'packed-earth' : 'meadow';
   if (!materials[key]) {
     var size = 256;
     var texture = new BABYLON.DynamicTexture('keep-' + key, size, scene, true);
@@ -71,11 +73,18 @@ function applyKeepGround(mesh, terrain, row, col, pitch) {
           green = 163 + patch * 28;
           blue = 144 + patch * 24;
           relief[offset / 4] = Math.min(edge / 5, 1) * 2.2 + patch * .45 + fleck * .026;
+        } else if (earth) {
+          var grit = grain(x >> 1, y >> 1) / 255;
+          tone = .94 + grit * .12;
+          red = (bank ? 137 : 151) + patch * 38;
+          green = (bank ? 112 : 110) + patch * 28;
+          blue = (bank ? 78 : 72) + patch * 24;
+          relief[offset / 4] = patch * 1.25 + grit * .30 + fleck * .04;
         } else {
           tone = 1;
-          red = 68 + patch * 30;
-          green = 93 + patch * 42;
-          blue = 55 + patch * 18;
+          red = 79 + patch * 30;
+          green = 106 + patch * 42;
+          blue = 63 + patch * 18;
           relief[offset / 4] = patch * 1.1 + fleck * .035;
         }
         pixels.data[offset] = red * tone + fleck;
@@ -108,8 +117,9 @@ function applyKeepGround(mesh, terrain, row, col, pitch) {
 function buildKeepGrass(scene, patches, pitch) {
   if (!patches.length) return null;
   var positions = [], colors = [], indices = [], normals = [];
+  var tuftsPerTile = patches.length > 500 ? 6 : 12;
   patches.forEach(function (center, index) {
-    for (var tuft = 0; tuft < 12; tuft++) {
+    for (var tuft = 0; tuft < tuftsPerTile; tuft++) {
       var seed = index * 131 + tuft * 17;
       var x = center.x + Math.sin(seed * 1.73) * pitch * .43;
       var z = center.z + Math.cos(seed * 2.53) * pitch * .43;
@@ -208,7 +218,7 @@ function stageSurfaceMaterial(scene, name, fragment, uniforms) {
     { attributes: ['position'], uniforms: ['worldViewProjection'].concat(uniforms) });
 }
 
-function addStageWater(scene, base, pitch, terrain, row, col, route) {
+function addStageWater(scene, base, pitch, terrain, row, col, route, shoreline) {
   var surface = BABYLON.MeshBuilder.CreateGround('water-surface', { width: pitch, height: pitch }, scene);
   surface.parent = base;
   surface.position.y = 0.004;
@@ -218,6 +228,7 @@ function addStageWater(scene, base, pitch, terrain, row, col, route) {
     varying vec2 local;
     uniform float pitch, mode, phase, time;
     uniform vec2 inlet, outlet, cell;
+    uniform vec4 shore;
     float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7))) * 43758.5453); }
     void main() {
       vec2 p = local / pitch, world = p + cell;
@@ -257,9 +268,13 @@ function addStageWater(scene, base, pitch, terrain, row, col, route) {
       float glint = smoothstep(1.20,1.47,ripple) * (.3+.7*pow(abs(sin(across*54.+flow*5.)),5.));
       vec3 deep = mode > 1.5 ? vec3(.06,.23,.31) : vec3(.055,.26,.32);
       if (mode > .5 && mode < 1.5) deep = vec3(.09,.33,.36);
-      gl_FragColor = vec4(deep + light*vec3(.05,.12,.14) + glint*vec3(.16,.24,.25),1.);
+      vec4 edge = vec4(.5+p.x,.5-p.x,.5+p.y,.5-p.y);
+      float foam = clamp(dot(1. - smoothstep(vec4(.008),vec4(.080),edge),shore),0.,1.);
+      foam *= smoothstep(.10,.78,.5+.5*sin(world.x*43.+world.y*56.-time*2.7+ripple));
+      vec3 color = deep + light*vec3(.05,.12,.14) + glint*vec3(.16,.24,.25);
+      gl_FragColor = vec4(mix(color,vec3(.61,.77,.73),foam*.38),1.);
     }
-  `, ['pitch', 'mode', 'phase', 'time', 'inlet', 'outlet', 'cell']);
+  `, ['pitch', 'mode', 'phase', 'time', 'inlet', 'outlet', 'cell', 'shore']);
   var mode = terrain === 'fountain' ? 4 : terrain === 'ice' ? 3 : route ? (terrain === 'shallow water' ? 1 : 0) : 2;
   material.setFloat('mode', mode);
   material.setFloat('pitch', pitch);
@@ -267,6 +282,7 @@ function addStageWater(scene, base, pitch, terrain, row, col, route) {
   material.setVector2('inlet', new BABYLON.Vector2(...(route?.inlet || [0, -.5])));
   material.setVector2('outlet', new BABYLON.Vector2(...(route?.outlet || [0, .5])));
   material.setVector2('cell', new BABYLON.Vector2(col,row));
+  material.setVector4('shore', new BABYLON.Vector4(...(shoreline || [0,0,0,0])));
   material.onBindObservable.add(function () { material.setFloat('time', performance.now() / 1000); });
   surface.material = material;
   surface.onDisposeObservable.add(function () { material.dispose(); });
@@ -303,4 +319,41 @@ function stageFlakeTexture(scene) {
   context.fillRect(0, 0, 32, 32);
   texture.update();
   return texture;
+}
+
+function buildDioramaPlinth(scene, size, pitch) {
+  var root = new BABYLON.TransformNode('diorama-plinth', scene);
+  var span = size * pitch;
+  var earth = marketLookMaterial(scene,'plinth-laminated-earth','#2a2622',.95,'strata');
+  var walnut = marketLookMaterial(scene,'plinth-walnut','#382416',.82,'wood');
+  var brass = marketLookMaterial(scene,'plinth-brass','#b89144',.55,'metal');
+  brass.metallic = .55;
+  earth.emissiveColor.set(.025,.021,.017);
+  walnut.emissiveColor.set(.028,.017,.009);
+  var skirt = marketArtBox(root,'earth strata',earth,[0,-.365,0],[span+.30,.45,span+.30]);
+  var base = marketArtBox(root,'carved walnut base',walnut,[0,-.73,0],[span+.72,.28,span+.72]);
+  for (var mesh of [skirt,base]) {
+    var uvs = mesh.getVerticesData(BABYLON.VertexBuffer.UVKind);
+    for (var i = 0; i < uvs.length; i += 2) uvs[i] *= span / 2.4;
+    mesh.setVerticesData(BABYLON.VertexBuffer.UVKind,uvs);
+  }
+  var edge = span / 2 + .36;
+  for (var side of [-1,1]) {
+    marketArtBox(root,'walnut moulding',walnut,[side*edge,-.815,0],[.06,.052,span+.76]);
+    marketArtBox(root,'walnut moulding',walnut,[0,-.815,side*edge],[span+.76,.052,.06]);
+  }
+  for (var x of [-1,1]) {
+    for (var z of [-1,1]) {
+      marketArtBox(root,'brass corner plate',brass,[x*(edge-.124),-.73,z*(edge+.006)],[.24,.16,.018]);
+      marketArtBox(root,'brass plate return',brass,[x*(edge+.006),-.73,z*(edge-.124)],[.018,.16,.24]);
+    }
+  }
+  return root;
+}
+
+function stageShoreMask(row, col, terrainAt) {
+  return [[0,-1],[0,1],[-1,0],[1,0]].map(function ([dr,dc]) {
+    var terrain = terrainAt(row+dr,col+dc);
+    return terrain && !stageFluid(terrain) ? 1 : 0;
+  });
 }

@@ -40,6 +40,7 @@ EditorManager.prototype._setupUIListeners = function() {
   var modes = {
     terrain: 'Click a tile to paint terrain.',
     brick: 'Pick the center tile of the road-facing row, or enter its coordinates.',
+    windows: 'Click a tile to place a window on the selected edge.',
     units: 'Click a clear tile to place a unit. Click a marker to edit it.',
     props: 'Click a tile to place a prop. Click a marker to inspect it.'
   };
@@ -62,6 +63,11 @@ EditorManager.prototype._setupUIListeners = function() {
   document.getElementById('editor-brick-at').onclick = function () {
     self.editor.placeBrickBuilding(document.getElementById('editor-brick-row').valueAsNumber,
       document.getElementById('editor-brick-col').valueAsNumber);
+  };
+  var windowOpening = document.getElementById('editor-window-opening');
+  var shutterOption = document.getElementById('editor-window-shuttered');
+  windowOpening.onchange = function () {
+    shutterOption.disabled = windowOpening.value === 'arrow-slit';
   };
   document.getElementById('editor-reset-view').onclick = function () {
     self.editor.resetView();
@@ -201,12 +207,14 @@ EditorManager.prototype._setupUIListeners = function() {
   document.getElementById('editor-generate-town').onclick = function () {
     var seed = document.getElementById('editor-town-seed').valueAsNumber;
     if (!Number.isSafeInteger(seed)) { self._updateStatus('Enter a whole-number town seed.'); return; }
-    replaceScenario(createMarketGrid(seed), 'Town ' + seed);
+    var upperFloor = document.getElementById('editor-town-upper-floor').checked;
+    replaceScenario(createSeededTown(seed,undefined,{upperFloor}), 'Town ' + seed);
   };
   document.getElementById('editor-generate-badlands').onclick = function () {
     var seed = document.getElementById('editor-town-seed').valueAsNumber;
     if (!Number.isSafeInteger(seed)) { self._updateStatus('Enter a whole-number town seed.'); return; }
-    replaceScenario(createSeededTown(seed, 'badlands'), 'Badlands ' + seed);
+    var upperFloor = document.getElementById('editor-town-upper-floor').checked;
+    replaceScenario(createSeededTown(seed,'badlands',{upperFloor}), 'Badlands ' + seed);
   };
   document.getElementById('editor-weather').onchange = function (event) {
     self.editor._scenario.weatherId = event.target.value;
@@ -219,6 +227,15 @@ EditorManager.prototype._setupUIListeners = function() {
   };
   document.getElementById('editor-hillside-template').onclick = function () {
     replaceScenario(createHillsideGrid(), 'Hillside House', 'archer');
+  };
+  document.getElementById('editor-cottage-template').onclick = function () {
+    replaceScenario(createCottageGrid(),'Two-room Cottage','archer','warrior');
+  };
+  document.getElementById('editor-two-story-template').onclick = function () {
+    replaceScenario(createCottageGrid({upperFloor:true}),'Two-story Cottage','archer','warrior');
+  };
+  document.getElementById('editor-window-template').onclick = function () {
+    replaceScenario(createWindowDrillGrid(),'Window Drill','archer','warrior');
   };
   document.getElementById('editor-rooftop-template').onclick = function () {
     replaceScenario(createRooftopGrid(), 'Rooftop Drill', 'archer', 'mage');
@@ -666,6 +683,10 @@ function updateEditorVisibility() {
   var visible = window.location.hash === '#editor' && !(editorManager && editorManager._playtesting);
   editorUI.hidden = !visible;
   document.getElementById('screen-title').inert = visible;
+  if (typeof game !== 'undefined') {
+    if (visible) game.disposeTitleBackdrop?.();
+    else game.refreshTitleBackdrop?.();
+  }
   if (!visible) return;
   if (!editorManager) {
     editorManager = new EditorManager('editor-container');

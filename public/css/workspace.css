@@ -455,9 +455,11 @@
   #battle-ui #unit-icon-box { width: 29px; height: 29px; font-size: 17px; }
   #battle-ui #action-menu, #battle-ui #skill-menu { max-width: 48vw; }
 }
-.bellmarch-header, .bellmarch-panel, .bellmarch-journal {
+.bellmarch-header, .bellmarch-journal {
   position: absolute;
   z-index: 2;
+}
+.bellmarch-header, .bellmarch-panel, .bellmarch-journal {
   background: #151d20ee;
   color: var(--workspace-text);
   border: 1px solid var(--workspace-line);
@@ -475,7 +477,7 @@
 .bellmarch-header strong { font: 600 1.2rem Georgia, serif; }
 .bellmarch-header > div:last-child { display: flex; flex-wrap: wrap; gap: .35rem; }
 .bellmarch-journal { inset: 4.65rem .75rem auto auto; max-width: min(23rem, calc(100% - 1.5rem)); border-left-color: var(--workspace-accent); }
-.bellmarch-panel { inset: auto auto .75rem 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1.5rem); }
+.bellmarch-panel { width: max-content; max-width: 100%; }
 .bellmarch-panel button, .bellmarch-header button, .bellmarch-panel select,
 #bellmarch-dialog button, .bellmarch-graph :is(button,select,input,textarea) {
   border: 1px solid var(--workspace-line);
@@ -487,10 +489,10 @@
 }
 .bellmarch-panel button:not(:disabled):hover, .bellmarch-header button:hover { border-color: var(--workspace-accent); }
 .bellmarch-panel button:disabled { opacity: .52; }
-.bellmarch-events { position: absolute; z-index: 2; left: .75rem; bottom: 9.5rem;
-  width: min(19rem, calc(100% - 1.5rem)); padding: .5rem .7rem;
+.bellmarch-events { justify-self: start;
+  width: min(19rem, 100%); padding: .5rem .7rem;
   background: #151d20ee; border: 1px solid var(--workspace-line); border-radius: .4rem; }
-#bellmarch-message { max-height: 7rem; overflow: auto; padding: 0; margin: .4rem 0 0;
+#bellmarch-message { max-height: min(7rem, 18dvh); overflow: auto; padding: 0; margin: .4rem 0 0;
   list-style: none; font-size: .78rem; color: var(--workspace-muted); }
 #bellmarch-message li + li { margin-top: .32rem; }
 .bellmarch-journal, #bellmarch-dialog p { font: 500 1.03rem/1.4 Georgia, serif; }
@@ -510,5 +512,29 @@
 @media (max-width: 640px) {
   .bellmarch-header { align-items: flex-start; }
   .bellmarch-journal { inset-block-start: 6rem; }
-  .bellmarch-panel { width: calc(100% - 1.5rem); }
+  .bellmarch-panel { width: 100%; }
+}
+#battle-action-wheel {
+  width: min(94vw, 470px);
+  aspect-ratio: 1;
+  border: 1px solid #987952;
+  border-radius: 50%;
+  background: #162326;
+  color: #f4e6ca;
+}
+#battle-action-wheel::backdrop { background: #080d10aa; }
+.action-wheel-slots { position: absolute; inset: 0; }
+.action-wheel-slots button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: clamp(68px, 23%, 108px);
+  min-height: 46px;
+  white-space: normal;
+}
+.action-wheel-center {
+  position: absolute;
+  inset: 42% 0 auto;
+  display: grid;
+  justify-content: center;
+  gap: 4px;
 }

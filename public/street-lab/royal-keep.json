@@ -10,7 +10,10 @@
       "team": 1,
       "classId": "mage",
       "race": "human",
-      "gender": "male"
+      "gender": "male",
+      "inventory": [
+        "lockpick-kit"
+      ]
     },
     {
       "id": "template-unit-1",
@@ -1368,6 +1371,16 @@
         "row": 7,
         "col": 7,
         "item": "key:keep-screen"
+      },
+      {
+        "id": "keep-supply-chest",
+        "row": 11,
+        "col": 6,
+        "name": "Supply chest",
+        "item": "healing-potion",
+        "chest": true,
+        "locked": true,
+        "lockDC": 12
       }
     ],
     "losses": {},

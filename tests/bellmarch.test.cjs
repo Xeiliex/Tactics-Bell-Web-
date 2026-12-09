@@ -8,6 +8,18 @@ const source = ['data','grid','marketTerrain','character','combat','bellmarch']
   .map(name => readFileSync(path.join(__dirname,'../public/js',name+'.js'),'utf8')).join('\n');
 const verify = script => vm.runInNewContext(source + '\n' + script,{assert});
 
+test('the bundled Godot district matches the Babylon generator', () => {
+  const fixture = readFileSync(path.join(__dirname,'../public/street-lab/bellmarch.json'),'utf8');
+  assert.deepEqual(JSON.parse(fixture),JSON.parse(vm.runInNewContext(source + '\nJSON.stringify(createBellmarchScenario())')));
+});
+
+test('the Godot shop stock matches Luna’s Babylon offers', () => {
+  const dialogue = readFileSync(path.join(__dirname,'../public/js/npc-dialogue-ui.js'),'utf8');
+  const fixture = readFileSync(path.join(__dirname,'../public/street-lab/luna-stock.json'),'utf8');
+  const stock = vm.runInNewContext(dialogue + '\nJSON.stringify(LUNA_STOCK)');
+  assert.deepEqual(JSON.parse(fixture),JSON.parse(stock));
+});
+
 test('Bellmarch is a connected 48×48 district with a timed audience entrance and independent gallery', () => verify(`
   const scenario = createBellmarchScenario();
   const state = createBellmarchState(scenario);
@@ -90,10 +102,45 @@ test('the market presentation keeps a real doorway and window cover inside the l
   const {grid: battle} = bellmarchEncounter(scenario,state,world,28,16);
   assert.equal(square.focus.join(','),battle.market.marketSquare.focus.join(','));
   assert.deepEqual(square.lanterns,battle.market.marketSquare.lanterns);
-  assert.ok(world.findPath(31,16,32,16,1));
+  assert.equal(world.findPath(31,16,32,16,1),null);
+  const shopDoor = world.edgeFeatures.get(gridEdgeKey(31,16,32,16)).find(feature => feature.kind === 'door');
+  state.features[shopDoor.id] = {closed:false};
+  assert.ok(buildBellmarchGrid(scenario,state).findPath(31,16,32,16,1));
   assert.equal(world.shotProfile(31,15,32,15,true).cover,2);
   assert.equal(world.findPath(31,15,32,15,1),null);
   const marketStall = battle.market.features.find(feature => feature.id === 'bellmarch-market-stall');
   applyMarketImpact(battle,{changes:[{id:marketStall.id,hp:0}]},'party');
   assert.equal(marketStall.hp,0);
+`));
+
+test('a restored district preview retains saved damage, roofs, clock and a four-member party', () => {
+  const districtUI = readFileSync(path.join(__dirname,'../public/js/bellmarchUI.js'),'utf8');
+  verify(districtUI + `
+    const scenario = createBellmarchScenario();
+    const save = createBellmarchState(scenario);
+    const wall = scenario.market.features.find(feature => feature.kind === 'wall');
+    const roof = scenario.market.buildings[0];
+    save.minute = 1212;
+    save.features[wall.id] = {hp:0};
+    save.collapsed[roof.id] = true;
+    const party = Array.from({length:4},(_,i) => new Character({name:'Member '+i}));
+    const preview = new BellmarchSession({player:party[0],allies:party.slice(1)},scenario,save);
+    preview.prepareGrid();
+    assert.equal(preview.state.minute,1212);
+    assert.deepEqual(preview.state.party.slice(0,3),save.party);
+    assert.equal(new Set(preview.state.party.map(cell => cell.join(','))).size,4);
+    assert.equal(preview.grid.market.features.find(feature => feature.id === wall.id).hp,0);
+    assert.equal(preview.grid.market.buildings.find(building => building.id === roof.id).roofCollapsed,true);
+    assert.equal(save.party.length,3);
+  `);
+});
+
+test('the Stillbell rings only once and only for a damaging enemy hit on its bearer', () => verify(`
+  const combat = Object.create(Combat.prototype);
+  const bearer = {inventory:['stillbell']};
+  assert.equal(combat._tryTriggerStillbell({},bearer,{damage:8}),false);
+  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:8,miss:true}),false);
+  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:0}),false);
+  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:8}),true);
+  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:8}),false);
 `));

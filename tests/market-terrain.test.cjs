@@ -136,6 +136,8 @@ test('seeded terrain survives scenario export and keeps roads, river and lots co
     assert.equal(first.width, 16);
     assert.equal(JSON.stringify(createBattlefield(1, { get: () => null }).market), JSON.stringify(first.market));
     assert.equal(createBattlefield(1, { get: key => key === 'seed' ? '25' : null }).market.seed, 25);
+    assert.equal(createBattlefield(1, { get: () => null },-62).market.seed,-62);
+    assert.equal(createBattlefield(1, { get: key => key === 'seed' ? '25' : null },-62).market.seed,25);
     assert.equal(createBattlefield(2, { get: () => null }).market.seed, 25);
     assert.equal(createMarketGrid().findPath(4, 4, 4, 5, 1).length, 1);
     const restored = buildEditorBattle(first).grid;
@@ -144,6 +146,7 @@ test('seeded terrain survives scenario export and keeps roads, river and lots co
 
     const ports = { straight: [0,2], bend: [0,1], tee: [0,1,3], cross: [0,1,2,3], end: [0] };
     const directions = road => ports[road.layout].map(port => (port - road.rotation + 4) % 4);
+    const generatedTypes = new Set();
     for (const seed of [...Array.from({length:128}, (_, i) => i - 64), Number.MAX_SAFE_INTEGER]) {
       const grid = createMarketGrid(seed);
       const roads = new Map(grid.market.roads.map(road => [road.row + ',' + road.col, road]));
@@ -184,9 +187,26 @@ test('seeded terrain survives scenario export and keeps roads, river and lots co
       assert.ok(grid.tiles.flat().some(tile => tile.terrain === TERRAIN.MOUNTAIN));
       assert.ok(grid.tiles.flat().some(tile => tile.terrain === TERRAIN.RIVERBANK));
       assert.ok(grid.market.floors.length >= 8);
-      assert.equal(grid.market.loot.length, 2);
       assert.equal(grid.market.buildings.length, 1);
-      assert.equal(grid.market.floors.filter(floor => floor.buildingId === grid.market.buildings[0].id).length, 6);
+      const house = grid.market.buildings[0];
+      const doors = grid.market.features.filter(edge => edge.kind === 'door');
+      assert.ok(doors.length && doors.every(door=>door.closed));
+      doors.forEach(door => { door.closed = false; });
+      generatedTypes.add(house.typeId);
+      const large = house.typeId === 'two-room-cottage';
+      assert.equal(grid.market.loot.length, large ? 3 : 2);
+      assert.equal(grid.market.floors.filter(floor => floor.buildingId === house.id).length, large ? 20 : 6);
+      assert.equal(new Set(grid.market.floors.map(floor => floor.row + ',' + floor.col)).size,grid.market.floors.length);
+      if (large) {
+        const chest = grid.market.loot.find(item => item.buildingId === house.id);
+        assert.ok(chest?.locked && grid.findPath(start.row,start.col,chest.row,chest.col));
+        const rear = grid.market.features.find(edge => edge.buildingId === house.id && edge.name === 'Rear door');
+        const [dr,dc] = MARKET_DIRECTIONS[rear.direction];
+        assert.equal(grid.findPath(rear.row,rear.col,rear.row + dr,rear.col + dc,1).length,1);
+      }
+      for (const player of grid.playerSpawns) for (const enemy of grid.enemySpawns) {
+        assert.ok(grid.findPath(player.row,player.col,enemy.row,enemy.col));
+      }
       for (const lot of grid.market.floors) {
         assert.ok(grid.findPath(start.row, start.col, lot.row, lot.col));
         if (lot.doorDirection === undefined) continue;
@@ -195,6 +215,7 @@ test('seeded terrain survives scenario export and keeps roads, river and lots co
         assert.equal(grid.findPath(lot.row + dr, lot.col + dc, lot.row, lot.col, 1).length, 1);
       }
     }
+    assert.deepEqual([...generatedTypes].sort(),['house','two-room-cottage']);
   `, { assert });
 });
 
@@ -227,6 +248,38 @@ test('the two-room house has a road door, a rear exit, and a load-bearing partit
     assert.equal(house.roofCollapsed,true);
     assert.equal(applyMarketImpact(grid,collapse,'party').collapsed.length,0);
   `, { assert });
+});
+
+test('generated cottage upper floors round-trip, stack above their rooms, and use stairs in either direction', () => {
+  const bundled = fs.readFileSync(path.join(__dirname,'../public/street-lab/seeded-town-upper.json'),'utf8');
+  vm.runInNewContext(source + `
+    for (const original of [createCottageGrid({upperFloor:true}),
+      createSeededTown(24,undefined,{upperFloor:true}),createSeededTown(-64,undefined,{upperFloor:true})]) {
+      const snapshot = JSON.parse(JSON.stringify(createEditorTemplate(original,'Upper floor')));
+      if (snapshot.market.seed === 24) assert.equal(JSON.stringify(snapshot.market),JSON.stringify(JSON.parse(bundled).market));
+      const {grid,party} = buildEditorBattle(snapshot);
+      const stair = grid.market.links.find(link => link.name === 'Cottage stairs');
+      const [ground,upper] = stair.ends.map(cell => grid.getTile(...cell));
+      const area = grid.market.areas.find(area => area.name === upper.area);
+      assert.equal(upper.z,1);
+      assert.equal(upper.surfaceHeightMm,50);
+      assert.equal(Math.abs(upper.x - ground.x) + Math.abs(upper.y - ground.y),1);
+      assert.ok(grid.getTileAtPosition(upper.x,upper.y,0));
+      assert.ok(area.cells.length >= 2 && area.cells.every(([row]) => row >= grid.market.groundSize));
+      assert.equal(grid.findPath(ground.row,ground.col,upper.row,upper.col,1)[0],upper);
+      assert.equal(grid.findPath(upper.row,upper.col,ground.row,ground.col,1)[0],ground);
+      assert.equal(grid.shotProfile(ground.row,ground.col,upper.row,upper.col,true).visible,false);
+      const [actor] = party;
+      grid.getTile(actor.gridRow,actor.gridCol).unit = null;
+      actor.gridRow = ground.row; actor.gridCol = ground.col; ground.unit = actor;
+      const fight = new Combat(grid,[actor],{}, {},()=>{},()=>{});
+      fight.turnOrder = [actor];
+      fight.state = COMBAT_STATE.PLAYER_ACTION;
+      assert.equal(fight.passageDestination(actor),upper);
+      upper.unit = {hp:1};
+      assert.equal(fight.passageDestination(actor),null);
+    }
+  `, {assert,bundled});
 });
 
 test('road-facing lots, fence vaults, river checks, and brush targeting', () => {

@@ -175,15 +175,12 @@ CharacterModelComposer.prototype.composeCharacter = function(config) {
   var promise = this._loadOutfitModel(modelFile, outfit, skinColor, outfitColor)
     .then(function(root) {
 
-      // Attach hairstyle
-      if (config.hairStyle && config.hairStyle !== 'none') {
-        return self._attachHairstyle(root, config.hairStyle, config.gender, hairColor);
-      }
+      self._addHead(root, config, skinColor, hairColor);
       return root;
     })
     .then(function(root) {
       // Attach weapon
-      if (config.classId) {
+      if (config.classId && !config.hideWeapons) {
         return self._attachWeapon(root, config.classId);
       }
       return root;
@@ -227,6 +224,10 @@ CharacterModelComposer.prototype._loadOutfitModel = function(modelFile, outfit, 
         // Get root node or create one
         var root = new BABYLON.TransformNode('char_' + modelFile, self.scene);
         var skeleton = null;
+        var finishes = new Map();
+        root.onDisposeObservable.add(function () {
+          finishes.forEach(function (material) { material.dispose(); });
+        });
 
         // Reparent meshes and apply materials
         meshes.forEach(function(mesh, i) {
@@ -236,8 +237,10 @@ CharacterModelComposer.prototype._loadOutfitModel = function(modelFile, outfit, 
           // Apply outfit materials
           if (mesh.material && mesh.material.name) {
             var matName = mesh.material.name.toLowerCase();
-            var color = matName.includes('skin') ? skinColor : outfitColor;
-            self._applyMaterial(mesh, color);
+            var color = /skin|regular_(?:fe)?male/.test(matName) ? skinColor : outfitColor;
+            var source = mesh.material;
+            if (finishes.has(source)) mesh.material = finishes.get(source);
+            else finishes.set(source, self._applyMaterial(mesh, color));
           }
         });
 
@@ -254,175 +257,297 @@ CharacterModelComposer.prototype._loadOutfitModel = function(modelFile, outfit, 
 
 // ─── Hairstyle Attachment ─────────────────────────────────────────────────────
 
-CharacterModelComposer.prototype._attachHairstyle = function(characterRoot, hairStyleId, gender, hairColor) {
-  var self = this;
-  var hairstyle = CHARACTER_HAIRSTYLE_REGISTRY[hairStyleId];
-  if (!hairstyle || !hairstyle.model) {
-    return Promise.resolve(characterRoot);
+CharacterModelComposer.prototype._addHead = function (root, config, skinColor, hairColor) {
+  var scene = this.scene;
+  var hood = root.getChildMeshes().find(function (mesh) { return /head_hood/i.test(mesh.name); });
+  var bone = root.skeleton?.bones.find(function (entry) { return /(^|[:._-])head$/i.test(entry.name); });
+  if (!bone) return;
+  var styled = config.hairStyle && config.hairStyle !== 'none';
+  if (hood && (config.showHair || styled)) hood.setEnabled(false);
+  var hooded = hood?.isEnabled();
+  var head = new BABYLON.TransformNode('character-head', scene);
+  head.parent = root;
+  var headHeight = config.gender === 'female' ? 1.64 : 1.71;
+  head.position.set(0, headHeight - (hooded ? 0 : .041), hooded ? .030 : .008);
+  if (bone.getTransformNode()) head.setParent(bone.getTransformNode());
+
+  var skin = new BABYLON.StandardMaterial('character-skin', scene);
+  skin.diffuseColor.set(skinColor.r, skinColor.g, skinColor.b);
+  skin.specularColor.set(.08, .07, .06);
+  skin.emissiveColor.set(skinColor.r*.11, skinColor.g*.11, skinColor.b*.11);
+  var skull = BABYLON.MeshBuilder.CreateSphere('character-skull', {
+    diameterX: .174, diameterY: .229, diameterZ: .191, segments: 16
+  }, scene);
+  skull.parent = head;
+  skull.material = skin;
+  skull.metadata = { characterHead: true };
+  if (!hooded) {
+    var neck = BABYLON.MeshBuilder.CreateCylinder('character-neck', {
+      diameterTop:.091, diameterBottom:.117, height:.112, tessellation:12
+    }, scene);
+    neck.parent = head;
+    neck.position.set(0,-.132,-.019);
+    neck.material = skin;
   }
 
-  // Skip styles that are gender-specific and don't match
-  if (hairstyle.maleOnly && gender !== 'male') {
-    return Promise.resolve(characterRoot);
-  }
-
-  // TODO: Hairstyles not yet copied to public directory
-  // For now, skip hairstyle loading - base models are sufficient
-  console.log('🎨 [COMPOSER] Hairstyle loading disabled (files not in public directory) - using base hair');
-  return Promise.resolve(characterRoot);
-
-  /* Disabled pending hairstyle asset deployment
-  var modelFile = hairstyle.model;
-  var rootUrl = 'models/character/hairstyles/';
-
-  return new Promise(function(resolve, reject) {
-    BABYLON.SceneLoader.ImportMesh(
-      '',
-      rootUrl,
-      modelFile,
-      self.scene,
-      function(meshes) {
-        if (!meshes || !meshes.length) {
-          resolve(characterRoot);
-          return;
-        }
-
-        var hairRoot = new BABYLON.TransformNode('hair_' + hairStyleId, self.scene);
-        hairRoot.parent = characterRoot;
-
-        meshes.forEach(function(mesh) {
-          mesh.parent = hairRoot;
-          self._applyMaterial(mesh, hairColor);
-        });
-
-        // If hairstyle is pre-rigged to head bone, find and attach to it
-        if (hairstyle.attachToHeadBone && characterRoot.skeleton) {
-          var headBone = characterRoot.skeleton.bones.find(function(b) {
-            return b.name.toLowerCase().includes('head');
-          });
-          if (headBone) {
-            hairRoot.attachToBone(headBone, characterRoot);
-          }
-        }
-
-        resolve(characterRoot);
-      },
-      null,
-      function(scene, msg, exception) {
-        console.warn('Failed to load hairstyle:', hairStyleId, msg);
-        resolve(characterRoot);  // Continue without hair
+  // The outfits ship without a face mesh. Map the painted features over the front
+  // of the rounded head while keeping the back and sides on the plain skin material.
+  var faceTexture = this._createFaceTexture(skinColor, { freckles: config.freckles });
+  var faceMaterial = new BABYLON.StandardMaterial('character-face', scene);
+  faceMaterial.diffuseTexture = faceTexture;
+  faceMaterial.useAlphaFromDiffuseTexture = true;
+  faceMaterial.specularColor.set(.05, .04, .04);
+  faceMaterial.backFaceCulling = false;
+  faceMaterial.emissiveColor.copyFrom(skin.emissiveColor);
+  var face = new BABYLON.Mesh('character-face', scene);
+  face.parent = head;
+  face.material = faceMaterial;
+  var surface = new BABYLON.VertexData();
+  surface.positions = [];
+  surface.uvs = [];
+  surface.indices = [];
+  surface.normals = [];
+  var steps = 10;
+  for (var row = 0; row <= steps; row++) {
+    for (var col = 0; col <= steps; col++) {
+      var u = col / steps, v = row / steps;
+      var theta = (u - .5) * 2.12, phi = (v - .5) * 1.88 - .045;
+      var x = Math.sin(theta) * Math.cos(phi), y = Math.sin(phi), z = Math.cos(theta) * Math.cos(phi);
+      surface.positions.push(.090 * x, .117 * y, .100 * z);
+      var normal = new BABYLON.Vector3(x / .090, y / .117, z / .100).normalize();
+      surface.normals.push(normal.x, normal.y, normal.z);
+      surface.uvs.push(u, v);
+      if (row && col) {
+        var index = row * (steps + 1) + col;
+        surface.indices.push(index, index - steps - 1, index - 1,
+          index - 1, index - steps - 1, index - steps - 2);
       }
-    );
-  });
-  */
-};
-
-// ─── Weapon Attachment ────────────────────────────────────────────────────────
-// Currently creates procedural weapons. If .gltf weapon models become available,
-// this can be extended to load them instead.
-
-CharacterModelComposer.prototype._attachWeapon = function(characterRoot, classId) {
-  var weaponInfo = CHARACTER_WEAPON_REGISTRY[classId];
-  if (!weaponInfo) {
-    return Promise.resolve(characterRoot);
-  }
-
-  // Create procedural weapon based on type
-  var weapon = this._createProceduralWeapon(weaponInfo.type, weaponInfo.color, weaponInfo.scale);
-  if (!weapon) {
-    return Promise.resolve(characterRoot);
-  }
-
-  weapon.parent = characterRoot;
-
-  // Try to attach to hand bone if skeleton available
-  if (characterRoot.skeleton) {
-    var rightHandBone = characterRoot.skeleton.bones.find(function(b) {
-      var name = b.name.toLowerCase();
-      return name.includes('hand') && (name.includes('right') || name.includes('r_'));
-    });
-    
-    if (rightHandBone) {
-      weapon.attachToBone(rightHandBone, characterRoot);
-      weapon.position = new BABYLON.Vector3(0.1, 0, 0);  // Offset from hand
     }
   }
+  surface.applyToMesh(face);
 
-  return Promise.resolve(characterRoot);
+  var hair;
+  if (!hooded) {
+    hair = new BABYLON.StandardMaterial('character-hair', scene);
+    hair.diffuseColor.set(hairColor.r, hairColor.g, hairColor.b);
+    hair.specularColor.set(.11, .08, .05);
+    function lock(name, x, y, z, width, length, depth, tilt = 0) {
+      var mesh = BABYLON.MeshBuilder.CreateSphere(name, {
+        diameterX: width, diameterY: length, diameterZ: depth, segments: 12
+      }, scene);
+      mesh.parent = head;
+      mesh.position.set(x, y, z);
+      mesh.rotation.z = tilt;
+      mesh.material = hair;
+      return mesh;
+    }
+    var short = !styled || config.hairStyle === 'short';
+    var cap = BABYLON.MeshBuilder.CreateSphere('character-hair-cap', {
+      diameterX: .191, diameterY: .228, diameterZ: .212, slice: short ? .36 : .46, segments: 16
+    }, scene);
+    cap.parent = head;
+    cap.position.set(0, .012, -.014);
+    cap.rotation.x = .23;
+    cap.material = hair;
+    lock('swept fringe', -.039,.066,.072,.113,.054,.065,-.41);
+    lock('left temple lock', -.079,.013,.041,.043,short ? .081 : .143,.062,-.23);
+    lock('right temple lock', .079,.022,.035,.041,short ? .068 : .127,.061,.22);
+    if (config.hairStyle === 'long' || config.hairStyle === 'tied') {
+      var segments = config.hairStyle === 'long' ? 5 : 3;
+      lock('gathered ponytail',0,-.027,-.094,.101,.131,.088);
+      for (var strand = 0; strand < segments; strand++) {
+        var width = .078 - strand * .009;
+        lock('braided hair', (strand % 2 ? 1 : -1) * .012, -.082 - strand * .042,
+          -.120 - strand * .013, width, .066, width, strand % 2 ? .37 : -.37);
+      }
+    } else if (config.hairStyle === 'medium') {
+      lock('nape hair',0,-.045,-.066,.158,.169,.101);
+    }
+  }
+  root.onDisposeObservable.add(function () {
+    skin.dispose();
+    faceMaterial.dispose(false, true);
+    if (hair) hair.dispose();
+  });
 };
 
-// ─── Procedural Weapon Creation ────────────────────────────────────────────────
+CharacterModelComposer.prototype._attachWeapon = function(characterRoot, classId) {
+  var info = CHARACTER_WEAPON_REGISTRY[classId];
+  if (!info) return characterRoot;
+  var weapon = this._createProceduralWeapon(info.type, info.color, info.scale);
+  if (!weapon) return characterRoot;
+  weapon.parent = characterRoot;
+  var bones = characterRoot.skeleton?.bones || [];
+  var hand = bones.find(bone => /(^|[:._-])(hand_r|hand\.r|righthand|r_hand)$/i.test(bone.name))
+    || bones.find(bone => /hand.*[_.]r$/i.test(bone.name));
+  var handNode = hand?.getTransformNode();
+  if (handNode) {
+    // Place the grip at the joint while keeping the weapon's upright bind pose.
+    // Parenting to the glTF joint makes it follow walk and attack animation.
+    characterRoot.computeWorldMatrix(true);
+    handNode.computeWorldMatrix(true);
+    var handPosition = BABYLON.Vector3.TransformCoordinates(handNode.getAbsolutePosition(),
+      characterRoot.getWorldMatrix().clone().invert());
+    weapon.position.copyFrom(handPosition);
+    weapon.computeWorldMatrix(true);
+    weapon.setParent(handNode);
+    weapon.metadata.attachedToJoint = true;
+  } else if (hand) {
+    var skinnedMesh = characterRoot.getChildMeshes().find(mesh => mesh.skeleton === characterRoot.skeleton);
+    if (skinnedMesh) weapon.attachToBone(hand, skinnedMesh);
+    else weapon.position.set(.28, .95, .08);
+  } else {
+    weapon.position.set(.28, .95, .08);
+  }
+  characterRoot.onDisposeObservable.addOnce(function () { weapon.material?.dispose(); });
+  return characterRoot;
+};
 
 CharacterModelComposer.prototype._createProceduralWeapon = function(type, color, scale) {
-  scale = scale || 1.0;
-  var c = new BABYLON.Color3(color.r, color.g, color.b);
-
-  var weapon;
-
+  var scene = this.scene;
+  var parts = [];
+  function add(mesh, x, y, z) {
+    mesh.position.set(x, y, z);
+    parts.push(mesh);
+    return mesh;
+  }
+  function box(name, width, height, depth, x, y) {
+    return add(BABYLON.MeshBuilder.CreateBox(name,{width, height, depth},scene),x,y,0);
+  }
+  function shaft(name, diameter, height, y) {
+    return add(BABYLON.MeshBuilder.CreateCylinder(name,{diameter, height, tessellation:10},scene),0,y,0);
+  }
   switch (type) {
     case 'sword':
-      // Blade + grip
-      var blade = BABYLON.MeshBuilder.CreateBox('blade', { width: 0.3, height: 1.5, depth: 0.05 }, this.scene);
-      blade.position.y = 0.7;
-      var grip = BABYLON.MeshBuilder.CreateCylinder('grip', { diameter: 0.15, height: 0.4 }, this.scene);
-      grip.position.y = -0.1;
-      weapon = BABYLON.Mesh.MergeMeshes([blade, grip]);
+      box('blade',.045,.78,.015,0,.44);
+      box('crossguard',.16,.025,.03,0,.05);
+      shaft('grip',.028,.18,-.04);
       break;
-
     case 'axe':
-      // Blade + shaft
-      var axeHead = BABYLON.MeshBuilder.CreateBox('axehead', { width: 0.5, height: 0.8, depth: 0.1 }, this.scene);
-      axeHead.position.y = 0.8;
-      var shaft = BABYLON.MeshBuilder.CreateCylinder('shaft', { diameter: 0.08, height: 1.2 }, this.scene);
-      weapon = BABYLON.Mesh.MergeMeshes([axeHead, shaft]);
+      shaft('axe haft',.044,.84,.15);
+      box('axe bit',.20,.19,.045,.078,.49).rotation.z = -.12;
       break;
-
     case 'staff':
-      // Orb + shaft
-      var orb = BABYLON.MeshBuilder.CreateSphere('orb', { diameter: 0.4 }, this.scene);
-      orb.position.y = 1.3;
-      var shaft2 = BABYLON.MeshBuilder.CreateCylinder('shaft2', { diameter: 0.05, height: 1.3 }, this.scene);
-      weapon = BABYLON.Mesh.MergeMeshes([orb, shaft2]);
+      shaft('staff shaft',.032,1.45,0);
+      add(BABYLON.MeshBuilder.CreateSphere('staff orb',{diameter:.13,segments:12},scene),0,.76,0);
       break;
-
     case 'bow':
-      // Bow shape with string
-      var bowArch = BABYLON.MeshBuilder.CreateTorus('arch', { diameter: 0.6, thickness: 0.05 }, this.scene);
-      bowArch.rotation.z = Math.PI / 2;
-      weapon = bowArch;
+      var limb = [-.60,-.43,-.21,0,.21,.43,.60].map(function (y) {
+        return new BABYLON.Vector3(-.22*Math.pow(Math.abs(y)/.60,1.5),y,0);
+      });
+      parts.push(BABYLON.MeshBuilder.CreateTube('bow limbs',{path:limb,radius:.021,tessellation:8},scene));
+      parts.push(BABYLON.MeshBuilder.CreateTube('bowstring',{
+        path:[limb[0],limb[limb.length-1]],radius:.003,tessellation:5
+      },scene));
       break;
-
     case 'wand':
-      // Thin stick with glow
-      weapon = BABYLON.MeshBuilder.CreateCylinder('wand', { diameter: 0.06, height: 0.8 }, this.scene);
+      shaft('wand',.039,.37,.14);
       break;
-
     default:
       return null;
   }
-
-  if (weapon) {
-    weapon.scaling = new BABYLON.Vector3(scale, scale, scale);
-    var mat = new BABYLON.StandardMaterial('weaponMat_' + type, this.scene);
-    mat.diffuse = c;
-    mat.specularColor = new BABYLON.Color3(1, 1, 1);
-    mat.specularPower = 64;
-    weapon.material = mat;
-  }
-
+  var weapon = parts.length > 1 ? BABYLON.Mesh.MergeMeshes(parts,true) : parts[0];
+  if (parts.length === 1) weapon.bakeCurrentTransformIntoVertices();
+  weapon.name = 'held-' + type;
+  weapon.scaling.setAll(scale || 1);
+  weapon.metadata = { heldWeapon: true };
+  var material = new BABYLON.StandardMaterial('weaponMat_' + type,scene);
+  material.diffuseColor.set(color.r,color.g,color.b);
+  material.specularColor.set(.34,.32,.30);
+  material.specularPower = 48;
+  weapon.material = material;
   return weapon;
 };
 
-// ─── Material Application ─────────────────────────────────────────────────────
-
+// Preserve imported surface textures while applying the outfit palette.
 CharacterModelComposer.prototype._applyMaterial = function(mesh, color) {
   if (!mesh) return;
 
-  var mat = new BABYLON.PBRMaterial('charmat_' + mesh.name, this.scene);
-  mat.albedoColor = new BABYLON.Color3(color.r, color.g, color.b);
-  mat.metallic = 0.1;
-  mat.roughness = 0.7;
+  var source = mesh.material;
+  var tint = new BABYLON.Color3(color.r, color.g, color.b);
+  var mat = source?.clone('charmat_' + mesh.name);
+  if (mat?.albedoColor || mat?.diffuseColor) {
+    var channel = mat.albedoColor ? 'albedoColor' : 'diffuseColor';
+    var textured = mat.albedoTexture || mat.diffuseTexture;
+    var tintFactor = textured ? BABYLON.Color3.Lerp(BABYLON.Color3.White(), tint, .70) : tint;
+    mat[channel] = mat[channel].multiply(tintFactor);
+  } else {
+    if (mat) mat.dispose();
+    mat = new BABYLON.PBRMaterial('charmat_' + mesh.name, this.scene);
+    mat.albedoTexture = source?.albedoTexture || source?.diffuseTexture || null;
+    mat.albedoColor = tint;
+    mat.metallic = 0.1;
+    mat.roughness = 0.7;
+  }
   mesh.material = mat;
+  return mat;
+};
+
+CharacterModelComposer.prototype._createFaceTexture = function (skinColor, opts) {
+  opts = opts || {};
+  var tex = new BABYLON.DynamicTexture('face_' + Date.now(), 256, this.scene, true);
+  var ctx = tex.getContext();
+  var r = Math.round((skinColor.r ?? 0.85) * 255);
+  var g = Math.round((skinColor.g ?? 0.68) * 255);
+  var b = Math.round((skinColor.b ?? 0.56) * 255);
+
+  // Warm skin base + soft cheek/jaw shading
+  ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
+  ctx.fillRect(0, 0, 256, 256);
+  var shade = ctx.createRadialGradient(128, 120, 24, 128, 130, 125);
+  shade.addColorStop(0, 'rgba(255,235,220,0.16)');
+  shade.addColorStop(1, 'rgba(60,30,20,0.34)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle nose bridge shadow
+  ctx.fillStyle = 'rgba(85,48,32,0.22)';
+  ctx.beginPath(); ctx.ellipse(128, 140, 8, 18, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Eyes (sclera, colored iris, pupil, catchlight, upper lash)
+  var iris = opts.irisHex || '#4b6b3c';
+  [86, 170].forEach(function (ex) {
+    ctx.fillStyle = '#f2eee6';
+    ctx.beginPath(); ctx.ellipse(ex, 113, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = iris;
+    ctx.beginPath(); ctx.arc(ex, 113, 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#141210';
+    ctx.beginPath(); ctx.arc(ex, 113, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex - 2.5, 110.5, 2.2, 0, Math.PI * 2); ctx.fill();
+    // Upper eyelid + expressive brow
+    ctx.strokeStyle = '#2c1c14'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.arc(ex, 115, 18, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+    ctx.strokeStyle = opts.browHex || '#5a2614'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(ex - 18, 93); ctx.quadraticCurveTo(ex, 86, ex + 18, 94); ctx.stroke();
+  });
+
+  // Natural freckles across nose & upper cheeks (Alina!)
+  if (opts.freckles) {
+    ctx.fillStyle = 'rgba(128, 66, 36, 0.42)';
+    [[118,136],[126,133],[136,137],[104,138],[152,139],[96,143],[160,142],[112,144],[144,144],[129,141]]
+      .forEach(function (pt) {
+        ctx.beginPath(); ctx.arc(pt[0], pt[1], 2.2, 0, Math.PI * 2); ctx.fill();
+      });
+  }
+
+  // Lips
+  ctx.fillStyle = opts.lipHex || 'rgba(155, 76, 68, 0.72)';
+  ctx.beginPath(); ctx.ellipse(128, 174, 21, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(75, 32, 28, 0.6)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(111, 174); ctx.lineTo(145, 174); ctx.stroke();
+
+  // Feather the perimeter where the painted face joins the head.
+  ctx.globalCompositeOperation = 'destination-in';
+  var edge = ctx.createRadialGradient(128, 128, 83, 128, 128, 126);
+  edge.addColorStop(0, '#fff');
+  edge.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.globalCompositeOperation = 'source-over';
+  tex.hasAlpha = true;
+  tex.update();
+  return tex;
 };
 
 // ─── Color Normalization ──────────────────────────────────────────────────────

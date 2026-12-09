@@ -1,4 +1,18 @@
 {
+  "windowProjectiles": {
+    "standard": {
+      "label": "Standard arrow",
+      "shatterChance": 30
+    },
+    "heavy": {
+      "label": "Heavy arrow",
+      "shatterChance": 65
+    }
+  },
+  "bowClasses": [
+    "archer",
+    "ranger"
+  ],
   "classes": {
     "warrior": {
       "base": {
@@ -122,7 +136,8 @@
           "learnAtLevel": 5,
           "desc": "Shower of arrows."
         }
-      ]
+      ],
+      "lockpickBonus": 2
     },
     "healer": {
       "base": {
@@ -374,7 +389,8 @@
           "range": 4,
           "desc": "Fire multiple arrows in rapid succession."
         }
-      ]
+      ],
+      "lockpickBonus": 2
     },
     "assassin": {
       "base": {

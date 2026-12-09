@@ -1,0 +1,1018 @@
+{
+  "classes": {
+    "warrior": {
+      "base": {
+        "hp": 55,
+        "atk": 14,
+        "def": 12,
+        "mag": 2,
+        "spd": 8,
+        "res": 5
+      },
+      "growth": {
+        "hp": 8,
+        "atk": 3,
+        "def": 3,
+        "mag": 0,
+        "spd": 1,
+        "res": 1
+      },
+      "moveRange": 3,
+      "attackRange": 1,
+      "skills": [
+        {
+          "id": "slash",
+          "name": "Power Slash",
+          "emoji": "⚔️",
+          "type": "physical",
+          "power": 1.3,
+          "range": 1,
+          "desc": "A powerful melee slash."
+        },
+        {
+          "id": "bash",
+          "name": "Shield Bash",
+          "emoji": "🛡️",
+          "type": "physical",
+          "power": 0.7,
+          "range": 1,
+          "learnAtLevel": 5,
+          "desc": "Knock the enemy back."
+        }
+      ]
+    },
+    "mage": {
+      "base": {
+        "hp": 30,
+        "atk": 4,
+        "def": 3,
+        "mag": 16,
+        "spd": 7,
+        "res": 8
+      },
+      "growth": {
+        "hp": 4,
+        "atk": 0,
+        "def": 1,
+        "mag": 4,
+        "spd": 1,
+        "res": 2
+      },
+      "moveRange": 2,
+      "attackRange": 3,
+      "skills": [
+        {
+          "id": "fireball",
+          "name": "Fireball",
+          "emoji": "🔥",
+          "type": "magic",
+          "power": 1.5,
+          "range": 3,
+          "desc": "Hurl a blazing fireball."
+        },
+        {
+          "id": "icelance",
+          "name": "Ice Lance",
+          "emoji": "❄️",
+          "type": "magic",
+          "power": 1.2,
+          "range": 3,
+          "learnAtLevel": 5,
+          "initiative": "delay",
+          "desc": "Delays a target on hit. Can also freeze an empty shallow water tile."
+        }
+      ]
+    },
+    "archer": {
+      "base": {
+        "hp": 38,
+        "atk": 13,
+        "def": 6,
+        "mag": 4,
+        "spd": 11,
+        "res": 4
+      },
+      "growth": {
+        "hp": 5,
+        "atk": 3,
+        "def": 1,
+        "mag": 1,
+        "spd": 2,
+        "res": 1
+      },
+      "moveRange": 3,
+      "attackRange": 4,
+      "skills": [
+        {
+          "id": "trueshot",
+          "name": "True Shot",
+          "emoji": "🏹",
+          "type": "physical",
+          "power": 1.1,
+          "range": 4,
+          "desc": "A pin-point accurate shot."
+        },
+        {
+          "id": "volley",
+          "name": "Arrow Volley",
+          "emoji": "🌧️",
+          "type": "physical",
+          "power": 0.7,
+          "range": 4,
+          "learnAtLevel": 5,
+          "desc": "Shower of arrows."
+        }
+      ]
+    },
+    "healer": {
+      "base": {
+        "hp": 38,
+        "atk": 5,
+        "def": 6,
+        "mag": 12,
+        "spd": 9,
+        "res": 11
+      },
+      "growth": {
+        "hp": 5,
+        "atk": 1,
+        "def": 1,
+        "mag": 3,
+        "spd": 1,
+        "res": 3
+      },
+      "moveRange": 3,
+      "attackRange": 2,
+      "skills": [
+        {
+          "id": "holylight",
+          "name": "Holy Light",
+          "emoji": "✨",
+          "type": "heal",
+          "power": 1.5,
+          "range": 2,
+          "desc": "Restore HP to an ally.",
+          "targetsAllies": true
+        },
+        {
+          "id": "strike",
+          "name": "Light Strike",
+          "emoji": "💫",
+          "type": "magic",
+          "power": 1,
+          "range": 2,
+          "desc": "A holy magic attack."
+        },
+        {
+          "id": "haste",
+          "name": "Haste",
+          "emoji": "⏩",
+          "type": "initiative",
+          "range": 3,
+          "targetsAllies": true,
+          "learnAtLevel": 5,
+          "initiative": "advance",
+          "desc": "Move an ally with a turn left to the front of this round’s queue."
+        }
+      ]
+    },
+    "knight": {
+      "base": {
+        "hp": 68,
+        "atk": 13,
+        "def": 20,
+        "mag": 4,
+        "spd": 7,
+        "res": 9
+      },
+      "growth": {
+        "hp": 10,
+        "atk": 2,
+        "def": 5,
+        "mag": 0,
+        "spd": 1,
+        "res": 2
+      },
+      "moveRange": 3,
+      "attackRange": 1,
+      "skills": [
+        {
+          "id": "ironwall",
+          "name": "Iron Wall",
+          "emoji": "🛡️",
+          "type": "physical",
+          "power": 0.8,
+          "range": 1,
+          "desc": "A guarding blow that absorbs recoil."
+        },
+        {
+          "id": "holyblade",
+          "name": "Holy Blade",
+          "emoji": "✝️",
+          "type": "physical",
+          "power": 1.4,
+          "range": 1,
+          "desc": "A sacred sword strike."
+        }
+      ]
+    },
+    "berserker": {
+      "base": {
+        "hp": 58,
+        "atk": 22,
+        "def": 9,
+        "mag": 1,
+        "spd": 13,
+        "res": 3
+      },
+      "growth": {
+        "hp": 9,
+        "atk": 5,
+        "def": 2,
+        "mag": 0,
+        "spd": 2,
+        "res": 1
+      },
+      "moveRange": 4,
+      "attackRange": 1,
+      "skills": [
+        {
+          "id": "frenzy",
+          "name": "Frenzy",
+          "emoji": "😤",
+          "type": "physical",
+          "power": 1.8,
+          "range": 1,
+          "desc": "Unleash a furious flurry of blows."
+        },
+        {
+          "id": "warcry",
+          "name": "War Cry",
+          "emoji": "📣",
+          "type": "physical",
+          "power": 0.6,
+          "range": 1,
+          "desc": "Intimidate the enemy before striking."
+        }
+      ]
+    },
+    "sorcerer": {
+      "base": {
+        "hp": 28,
+        "atk": 3,
+        "def": 2,
+        "mag": 24,
+        "spd": 9,
+        "res": 9
+      },
+      "growth": {
+        "hp": 3,
+        "atk": 0,
+        "def": 0,
+        "mag": 7,
+        "spd": 1,
+        "res": 2
+      },
+      "moveRange": 2,
+      "attackRange": 4,
+      "skills": [
+        {
+          "id": "thunder",
+          "name": "Thunder",
+          "emoji": "⚡",
+          "type": "magic",
+          "power": 1.8,
+          "range": 4,
+          "desc": "Call down a bolt of lightning."
+        },
+        {
+          "id": "meteor",
+          "name": "Meteor",
+          "emoji": "☄️",
+          "type": "magic",
+          "power": 2.2,
+          "range": 4,
+          "desc": "Summon a meteor from the sky."
+        }
+      ]
+    },
+    "sage": {
+      "base": {
+        "hp": 35,
+        "atk": 5,
+        "def": 6,
+        "mag": 20,
+        "spd": 10,
+        "res": 14
+      },
+      "growth": {
+        "hp": 5,
+        "atk": 0,
+        "def": 2,
+        "mag": 5,
+        "spd": 1,
+        "res": 3
+      },
+      "moveRange": 3,
+      "attackRange": 3,
+      "skills": [
+        {
+          "id": "arcaneblast",
+          "name": "Arcane Blast",
+          "emoji": "💥",
+          "type": "magic",
+          "power": 1.4,
+          "range": 3,
+          "desc": "A focused burst of pure arcane energy."
+        },
+        {
+          "id": "mindshock",
+          "name": "Mind Shock",
+          "emoji": "🌀",
+          "type": "magic",
+          "power": 1,
+          "range": 3,
+          "desc": "Disorient and damage the target."
+        }
+      ]
+    },
+    "ranger": {
+      "base": {
+        "hp": 46,
+        "atk": 17,
+        "def": 10,
+        "mag": 5,
+        "spd": 15,
+        "res": 7
+      },
+      "growth": {
+        "hp": 6,
+        "atk": 4,
+        "def": 2,
+        "mag": 1,
+        "spd": 3,
+        "res": 1
+      },
+      "moveRange": 4,
+      "attackRange": 4,
+      "skills": [
+        {
+          "id": "eagleeye",
+          "name": "Eagle Eye",
+          "emoji": "🦅",
+          "type": "physical",
+          "power": 1.4,
+          "range": 4,
+          "desc": "A pin-point shot that never misses."
+        },
+        {
+          "id": "multishot",
+          "name": "Multi-Shot",
+          "emoji": "🏹",
+          "type": "physical",
+          "power": 0.8,
+          "range": 4,
+          "desc": "Fire multiple arrows in rapid succession."
+        }
+      ]
+    },
+    "assassin": {
+      "base": {
+        "hp": 36,
+        "atk": 20,
+        "def": 6,
+        "mag": 3,
+        "spd": 19,
+        "res": 5
+      },
+      "growth": {
+        "hp": 4,
+        "atk": 5,
+        "def": 1,
+        "mag": 0,
+        "spd": 4,
+        "res": 1
+      },
+      "moveRange": 5,
+      "attackRange": 2,
+      "skills": [
+        {
+          "id": "shadowstrike",
+          "name": "Shadow Strike",
+          "emoji": "🌑",
+          "type": "physical",
+          "power": 2,
+          "range": 2,
+          "desc": "A devastating sneak attack."
+        },
+        {
+          "id": "doublecut",
+          "name": "Double Cut",
+          "emoji": "✂️",
+          "type": "physical",
+          "power": 0.9,
+          "range": 2,
+          "desc": "Two swift blade attacks in quick succession."
+        }
+      ]
+    },
+    "cleric": {
+      "base": {
+        "hp": 46,
+        "atk": 7,
+        "def": 10,
+        "mag": 18,
+        "spd": 11,
+        "res": 17
+      },
+      "growth": {
+        "hp": 6,
+        "atk": 1,
+        "def": 2,
+        "mag": 5,
+        "spd": 1,
+        "res": 4
+      },
+      "moveRange": 3,
+      "attackRange": 2,
+      "skills": [
+        {
+          "id": "greatheal",
+          "name": "Greater Heal",
+          "emoji": "💖",
+          "type": "heal",
+          "power": 2,
+          "range": 2,
+          "desc": "Restore a large amount of HP to an ally.",
+          "targetsAllies": true
+        },
+        {
+          "id": "smite",
+          "name": "Smite",
+          "emoji": "⚡",
+          "type": "magic",
+          "power": 1.5,
+          "range": 2,
+          "desc": "Call down divine wrath upon a foe."
+        }
+      ]
+    },
+    "exorcist": {
+      "base": {
+        "hp": 42,
+        "atk": 11,
+        "def": 8,
+        "mag": 20,
+        "spd": 12,
+        "res": 11
+      },
+      "growth": {
+        "hp": 5,
+        "atk": 2,
+        "def": 1,
+        "mag": 5,
+        "spd": 1,
+        "res": 3
+      },
+      "moveRange": 3,
+      "attackRange": 3,
+      "skills": [
+        {
+          "id": "holywrath",
+          "name": "Holy Wrath",
+          "emoji": "🌟",
+          "type": "magic",
+          "power": 1.8,
+          "range": 3,
+          "desc": "Unleash burning holy energy upon the foe."
+        },
+        {
+          "id": "purify",
+          "name": "Purify",
+          "emoji": "✨",
+          "type": "heal",
+          "power": 1.2,
+          "range": 2,
+          "desc": "Cleanse an ally and restore HP.",
+          "targetsAllies": true
+        }
+      ]
+    },
+    "paladin": {
+      "base": {
+        "hp": 88,
+        "atk": 20,
+        "def": 28,
+        "mag": 10,
+        "spd": 9,
+        "res": 16
+      },
+      "growth": {
+        "hp": 12,
+        "atk": 3,
+        "def": 6,
+        "mag": 1,
+        "spd": 1,
+        "res": 3
+      },
+      "moveRange": 3,
+      "attackRange": 1,
+      "skills": [
+        {
+          "id": "divinestrike",
+          "name": "Divine Strike",
+          "emoji": "✝️",
+          "type": "physical",
+          "power": 1.6,
+          "range": 1,
+          "desc": "A blessed attack that shakes the heavens."
+        },
+        {
+          "id": "sacredshield",
+          "name": "Sacred Shield",
+          "emoji": "🔰",
+          "type": "physical",
+          "power": 0.5,
+          "range": 1,
+          "desc": "Shield an ally while striking the foe."
+        }
+      ]
+    },
+    "warlord": {
+      "base": {
+        "hp": 78,
+        "atk": 32,
+        "def": 14,
+        "mag": 2,
+        "spd": 17,
+        "res": 6
+      },
+      "growth": {
+        "hp": 11,
+        "atk": 8,
+        "def": 3,
+        "mag": 0,
+        "spd": 2,
+        "res": 1
+      },
+      "moveRange": 4,
+      "attackRange": 1,
+      "skills": [
+        {
+          "id": "titanslash",
+          "name": "Titan Slash",
+          "emoji": "💥",
+          "type": "physical",
+          "power": 2.5,
+          "range": 1,
+          "desc": "A devastating cleave that shakes the earth."
+        },
+        {
+          "id": "battleroar",
+          "name": "Battle Roar",
+          "emoji": "🦁",
+          "type": "physical",
+          "power": 1,
+          "range": 1,
+          "desc": "A terrifying attack that stuns the enemy."
+        }
+      ]
+    },
+    "archmage": {
+      "base": {
+        "hp": 36,
+        "atk": 5,
+        "def": 4,
+        "mag": 35,
+        "spd": 11,
+        "res": 15
+      },
+      "growth": {
+        "hp": 4,
+        "atk": 0,
+        "def": 1,
+        "mag": 10,
+        "spd": 1,
+        "res": 3
+      },
+      "moveRange": 2,
+      "attackRange": 5,
+      "skills": [
+        {
+          "id": "arcaneburst",
+          "name": "Arcane Burst",
+          "emoji": "💫",
+          "type": "magic",
+          "power": 2.8,
+          "range": 5,
+          "desc": "An overwhelming surge of arcane power."
+        },
+        {
+          "id": "timewarp",
+          "name": "Time Warp",
+          "emoji": "⏳",
+          "type": "magic",
+          "power": 1.5,
+          "range": 5,
+          "desc": "Distort time to confuse and damage the foe."
+        }
+      ]
+    },
+    "oracle": {
+      "base": {
+        "hp": 42,
+        "atk": 6,
+        "def": 8,
+        "mag": 28,
+        "spd": 14,
+        "res": 20
+      },
+      "growth": {
+        "hp": 6,
+        "atk": 0,
+        "def": 2,
+        "mag": 7,
+        "spd": 1,
+        "res": 5
+      },
+      "moveRange": 3,
+      "attackRange": 4,
+      "skills": [
+        {
+          "id": "fatecast",
+          "name": "Fate Cast",
+          "emoji": "🌠",
+          "type": "magic",
+          "power": 2,
+          "range": 4,
+          "desc": "A cosmic beam that never misses."
+        },
+        {
+          "id": "prophecy",
+          "name": "Prophecy",
+          "emoji": "📿",
+          "type": "heal",
+          "power": 1.8,
+          "range": 3,
+          "desc": "A foreseen blessing that restores HP.",
+          "targetsAllies": true
+        }
+      ]
+    },
+    "beastmaster": {
+      "base": {
+        "hp": 58,
+        "atk": 24,
+        "def": 14,
+        "mag": 9,
+        "spd": 19,
+        "res": 10
+      },
+      "growth": {
+        "hp": 7,
+        "atk": 6,
+        "def": 2,
+        "mag": 1,
+        "spd": 3,
+        "res": 2
+      },
+      "moveRange": 5,
+      "attackRange": 4,
+      "skills": [
+        {
+          "id": "wildhunt",
+          "name": "Wild Hunt",
+          "emoji": "🦌",
+          "type": "physical",
+          "power": 1.8,
+          "range": 4,
+          "desc": "A relentless charge across the battlefield."
+        },
+        {
+          "id": "beastcall",
+          "name": "Beast Call",
+          "emoji": "🐯",
+          "type": "physical",
+          "power": 1.2,
+          "range": 4,
+          "desc": "Summon a wild beast to savage the foe."
+        }
+      ]
+    },
+    "shadow": {
+      "base": {
+        "hp": 44,
+        "atk": 30,
+        "def": 8,
+        "mag": 6,
+        "spd": 26,
+        "res": 7
+      },
+      "growth": {
+        "hp": 5,
+        "atk": 7,
+        "def": 1,
+        "mag": 0,
+        "spd": 5,
+        "res": 1
+      },
+      "moveRange": 6,
+      "attackRange": 2,
+      "skills": [
+        {
+          "id": "deathmark",
+          "name": "Death Mark",
+          "emoji": "💀",
+          "type": "physical",
+          "power": 2.8,
+          "range": 2,
+          "desc": "Mark a target — a guaranteed critical blow."
+        },
+        {
+          "id": "phantomstep",
+          "name": "Phantom Step",
+          "emoji": "👻",
+          "type": "physical",
+          "power": 1.5,
+          "range": 2,
+          "desc": "Teleport behind the target and strike."
+        }
+      ]
+    },
+    "archbishop": {
+      "base": {
+        "hp": 58,
+        "atk": 9,
+        "def": 14,
+        "mag": 26,
+        "spd": 14,
+        "res": 24
+      },
+      "growth": {
+        "hp": 8,
+        "atk": 1,
+        "def": 3,
+        "mag": 6,
+        "spd": 1,
+        "res": 6
+      },
+      "moveRange": 3,
+      "attackRange": 3,
+      "skills": [
+        {
+          "id": "divinegrace",
+          "name": "Divine Grace",
+          "emoji": "💝",
+          "type": "heal",
+          "power": 2.5,
+          "range": 3,
+          "desc": "Shower an ally in powerful healing radiance.",
+          "targetsAllies": true
+        },
+        {
+          "id": "holyguard",
+          "name": "Holy Guard",
+          "emoji": "🔰",
+          "type": "magic",
+          "power": 1.5,
+          "range": 3,
+          "desc": "A shining holy blast to smite the wicked."
+        }
+      ]
+    },
+    "inquisitor": {
+      "base": {
+        "hp": 54,
+        "atk": 18,
+        "def": 12,
+        "mag": 28,
+        "spd": 15,
+        "res": 16
+      },
+      "growth": {
+        "hp": 7,
+        "atk": 3,
+        "def": 2,
+        "mag": 6,
+        "spd": 1,
+        "res": 4
+      },
+      "moveRange": 3,
+      "attackRange": 3,
+      "skills": [
+        {
+          "id": "holyjudgment",
+          "name": "Holy Judgment",
+          "emoji": "⚡",
+          "type": "magic",
+          "power": 2.4,
+          "range": 3,
+          "desc": "Divine lightning strikes down the unworthy."
+        },
+        {
+          "id": "purge",
+          "name": "Purge",
+          "emoji": "🌟",
+          "type": "magic",
+          "power": 1.8,
+          "range": 3,
+          "desc": "Obliterate all impurity with holy fire."
+        }
+      ]
+    }
+  },
+  "races": {
+    "human": {
+      "hp": 0,
+      "atk": 0,
+      "def": 0,
+      "mag": 0,
+      "spd": 0,
+      "res": 0
+    },
+    "elf": {
+      "hp": -5,
+      "atk": -2,
+      "def": -2,
+      "mag": 5,
+      "spd": 3,
+      "res": 3
+    },
+    "dwarf": {
+      "hp": 15,
+      "atk": 3,
+      "def": 5,
+      "mag": -3,
+      "spd": -3,
+      "res": 2
+    },
+    "beastkin": {
+      "hp": 5,
+      "atk": 5,
+      "def": -2,
+      "mag": -3,
+      "spd": 5,
+      "res": -1
+    }
+  },
+  "backgrounds": {
+    "soldier": {
+      "hp": 5,
+      "atk": 2,
+      "def": 2,
+      "mag": 0,
+      "spd": 0,
+      "res": 0
+    },
+    "scholar": {
+      "hp": 0,
+      "atk": 0,
+      "def": 0,
+      "mag": 3,
+      "spd": 0,
+      "res": 2
+    },
+    "wanderer": {
+      "hp": 5,
+      "atk": 0,
+      "def": 0,
+      "mag": 0,
+      "spd": 3,
+      "res": 0
+    },
+    "noble": {
+      "hp": 0,
+      "atk": 1,
+      "def": 1,
+      "mag": 1,
+      "spd": 0,
+      "res": 1
+    },
+    "outcast": {
+      "hp": 10,
+      "atk": 0,
+      "def": 0,
+      "mag": 0,
+      "spd": 2,
+      "res": 0
+    },
+    "mystic": {
+      "hp": -5,
+      "atk": 0,
+      "def": 0,
+      "mag": 4,
+      "spd": 0,
+      "res": 3
+    }
+  },
+  "weather": {
+    "clear": {
+      "hit": 0,
+      "movement": 0,
+      "changes": {}
+    },
+    "rain": {
+      "hit": -1,
+      "movement": -1,
+      "changes": {
+        "lava": {
+          "probability": 0.35,
+          "to": "broken_road"
+        }
+      }
+    },
+    "snow": {
+      "hit": 0,
+      "movement": -2,
+      "changes": {}
+    },
+    "wind": {
+      "hit": -2,
+      "movement": 0,
+      "changes": {}
+    },
+    "fog": {
+      "hit": -3,
+      "movement": 0,
+      "changes": {}
+    }
+  },
+  "terrain": {
+    "void": {
+      "def": 0,
+      "res": 0
+    },
+    "stone_floor": {
+      "def": 0,
+      "res": 0
+    },
+    "grass": {
+      "def": 0,
+      "res": 0
+    },
+    "forest": {
+      "def": 2,
+      "res": 0
+    },
+    "water": {
+      "def": 0,
+      "res": 0
+    },
+    "shallow_water": {
+      "def": 0,
+      "res": 0
+    },
+    "lake": {
+      "def": 0,
+      "res": 0
+    },
+    "ice": {
+      "def": 0,
+      "res": 0
+    },
+    "sand": {
+      "def": 0,
+      "res": 0
+    },
+    "gravel_road": {
+      "def": 0,
+      "res": 0
+    },
+    "riverbank": {
+      "def": 0,
+      "res": 0
+    },
+    "mountain": {
+      "def": 0,
+      "res": 0
+    },
+    "road": {
+      "def": 0,
+      "res": 0
+    },
+    "lava": {
+      "def": 0,
+      "res": 0
+    },
+    "crystal": {
+      "def": 0,
+      "res": 2
+    },
+    "broken_road": {
+      "def": 0,
+      "res": 0
+    },
+    "ruins": {
+      "def": 0,
+      "res": 0
+    },
+    "cobblestone_road": {
+      "def": 0,
+      "res": 0
+    },
+    "dirt_path": {
+      "def": 0,
+      "res": 0
+    }
+  }
+}

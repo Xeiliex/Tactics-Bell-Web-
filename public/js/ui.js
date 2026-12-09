@@ -61,20 +61,22 @@ function GameUI(game) {
 
 // ─── Screen switching ─────────────────────────────────────────────────────────
 
-GameUI.prototype.showScreen = function (id) {
+GameUI.prototype.showScreen = function (id, { immediate = false } = {}) {
   var screen = document.getElementById(id);
   if (!screen || (screen === this._currentScreen && !screen.classList.contains('hidden'))) return;
+  if (id !== 'screen-title') this.game.disposeTitleBackdrop?.();
   document.querySelectorAll('.screen').forEach(function (element) {
     var active = element === screen;
     element.classList.toggle('hidden', !active);
     element.classList.toggle('active', active);
   });
   this._currentScreen = screen;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (immediate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     screen.style.opacity = '1';
   } else {
     anime({ targets: screen, opacity: [0, 1], duration: 180, easing: 'easeOutQuad' });
   }
+  if (id === 'screen-title') this.game.refreshTitleBackdrop?.();
 };
 
 // ─── Title screen ─────────────────────────────────────────────────────────────
@@ -929,7 +931,14 @@ GameUI.prototype._fillUnitPanel = function (unit) {
     return item === 'healing-potion';
   }).length];
   new Set(inventory.filter(function (item) { return item !== 'healing-potion'; }))
-    .forEach(function (item) { items.push(worldItemName(item)); });
+    .forEach(item => {
+      const definition = this.game.loot?.getItem(item);
+      items.push((definition?.name || worldItemName(item)) + (definition?.bound ? ' (bound)' : ''));
+    });
+  if (this.game.loot) {
+    const load = this.game.loot.calculateLoad(inventory,unit.equipped);
+    items.push(load.carriedKg + ' kg · ' + load.band + ' load');
+  }
   document.getElementById('unit-inventory').textContent = items.join(' · ');
 
   var ratio = unit.hpRatio() * 100;
@@ -972,6 +981,52 @@ GameUI.prototype.showActionMenu = function (unit) {
   document.getElementById('btn-throw-potion').hidden = !(unit.inventory || []).includes('healing-potion');
   var doors = document.getElementById('door-actions');
   doors.replaceChildren();
+  if (combat.arrowSlitTiles(unit).length) {
+    const button = document.createElement('button');
+    button.className = 'action-btn';
+    button.textContent = 'Arrow slit positions';
+    button.onclick = () => combat.showArrowSlits(unit);
+    doors.appendChild(button);
+  }
+  if (combat.windowArrowTargets(unit).length) {
+    for (const [id,projectile] of Object.entries(WINDOW_PROJECTILES)) {
+      const button = document.createElement('button');
+      button.className = 'action-btn';
+      button.textContent = 'Shoot window · ' + projectile.label;
+      button.title = projectile.shatterChance + '% chance to shatter on impact';
+      button.onclick = () => combat.beginWindowArrow(unit,id);
+      doors.appendChild(button);
+    }
+  }
+  combat.adjacentWindows(unit).forEach(function (window) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'action-btn';
+    button.textContent = (window.shuttered ? 'Open shutters' : 'Close shutters') +
+      ' · ' + window.row + ', ' + window.col;
+    button.onclick = function () { combat.toggleShutter(unit,window.id); };
+    doors.appendChild(button);
+  });
+  var passage = combat.passageDestination(unit);
+  if (passage) {
+    var stairs = document.createElement('button');
+    stairs.type = 'button';
+    stairs.className = 'action-btn';
+    stairs.textContent = 'Use ' + passage.passageName.toLowerCase();
+    stairs.onclick = function () {
+      var destination = combat.passageDestination(unit);
+      if (destination) combat.doMove(unit,destination.row,destination.col);
+    };
+    doors.appendChild(stairs);
+  }
+  combat.adjacentDoors(unit).filter(door => !door.locked && typeof door.closed === 'boolean').forEach(function (door) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'action-btn';
+    button.textContent = (door.closed ? 'Open ' : 'Close ') + (door.name || 'door').toLowerCase();
+    button.onclick = function () { combat.setDoorClosed(unit,door.id,!door.closed); };
+    doors.appendChild(button);
+  });
   combat.adjacentLocks(unit).forEach(function (door) {
     var access = combat.lockAccess(unit, door);
     var button = document.createElement('button');
@@ -987,8 +1042,46 @@ GameUI.prototype.showActionMenu = function (unit) {
   });
   doors.hidden = !doors.childElementCount;
   menu.classList.remove('hidden');
+  document.getElementById('btn-action-wheel').onclick = () => this.showActionWheel();
   anime({ targets: '#action-menu .action-btn', translateX: [30, 0], opacity: [0, 1],
     duration: 250, delay: anime.stagger(50), easing: 'easeOutQuart' });
+};
+
+GameUI.prototype.showActionWheel = function () {
+  const dialog = document.getElementById('battle-action-wheel');
+  const circle = dialog.querySelector('.action-wheel-slots');
+  const next = dialog.querySelector('[data-wheel-next]');
+  const actions = [...document.querySelectorAll('#action-menu .action-btn')].filter(button =>
+    button.id !== 'btn-action-wheel' && !button.disabled && !button.closest('[hidden]'));
+  const endTurn = document.getElementById('btn-wait');
+  if (endTurn && !endTurn.hidden && !endTurn.disabled) actions.push(endTurn);
+  const pageSize = 7;
+  let page = 0;
+  function paint() {
+    circle.replaceChildren();
+    const shown = actions.slice(page * pageSize,(page + 1) * pageSize);
+    shown.forEach((action,index) => {
+      const button = document.createElement('button');
+      const angle = -Math.PI / 2 + index * 2 * Math.PI / shown.length;
+      button.type = 'button';
+      button.className = 'workspace-control';
+      button.textContent = action.textContent.trim();
+      button.title = action.title;
+      button.style.left = 50 + 34 * Math.cos(angle) + '%';
+      button.style.top = 50 + 35 * Math.sin(angle) + '%';
+      button.onclick = () => { dialog.close(); action.click(); };
+      circle.appendChild(button);
+    });
+  }
+  next.hidden = actions.length <= pageSize;
+  next.onclick = () => { page = (page + 1) % Math.ceil(actions.length / pageSize); paint(); };
+  dialog.querySelector('[data-wheel-close]').onclick = () => dialog.close();
+  paint();
+  if (!dialog.open) {
+    dialog.showModal();
+    var restore = this.game.scene?.cameraRig?.focusForMenu(this.game.combat?.currentUnit());
+    if (restore) dialog.addEventListener('close',restore,{once:true});
+  }
 };
 
 GameUI.prototype.setPotionAiming = function (active) {
@@ -1092,6 +1185,16 @@ GameUI.prototype._buildPartyCard = function (unit) {
   var card = document.createElement('div');
   card.id = 'party-card-' + unit.id;
   card.className = 'party-card' + (unit.isPlayer ? ' party-card-player' : '');
+  card.oncontextmenu = event => {
+    const combat = this.game.combat;
+    if (!combat || combat.currentUnit() !== unit || unit.hasActed ||
+        ![COMBAT_STATE.PLAYER_SELECT,COMBAT_STATE.PLAYER_MOVE,COMBAT_STATE.PLAYER_ACTION].includes(combat.state)) return;
+    event.preventDefault();
+    combat.scene.clearHighlights();
+    combat.state = COMBAT_STATE.PLAYER_ACTION;
+    this.showActionMenu(unit);
+    this.showActionWheel();
+  };
   var ratio = unit.hpRatio() * 100;
   var bgPos  = (1 - unit.hpRatio()) * 100;
   // Use portrait if available, otherwise fall back to emoji
@@ -1421,6 +1524,11 @@ GameUI.prototype.playCutscene = function (chapterTitle, lines, onComplete) {
     var line = lines[idx];
     speakerEl.textContent = line.speaker || '';
     textEl.textContent    = line.text    || '';
+    var key = (line.speaker || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    var aliases = {'vespera':'ally-vespera','luna':'merchant-luna','reis':'captain-reis','vex':'keeper-vex'};
+    var portrait = line.portraitId || (key !== 'narrator' &&
+      (aliases[key] || (key.startsWith('captain-reis') ? 'captain-reis' : key)));
+    setDialoguePortrait(document.getElementById('screen-cutscene'),portrait || null);
     anime({ targets: textEl, opacity: [0, 1], duration: 300, easing: 'easeOutQuart' });
   };
 

@@ -1,0 +1,2317 @@
+{
+  "name": "Royal Keep",
+  "width": 15,
+  "height": 15,
+  "units": [
+    {
+      "id": "template-unit-0",
+      "row": 11,
+      "col": 6,
+      "team": 1,
+      "classId": "mage",
+      "race": "human",
+      "gender": "male"
+    },
+    {
+      "id": "template-unit-1",
+      "row": 4,
+      "col": 8,
+      "team": 2,
+      "classId": "warrior",
+      "race": "human",
+      "gender": "male"
+    }
+  ],
+  "terrain": [
+    [
+      "forest",
+      "forest",
+      "forest",
+      "forest",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "forest",
+      "forest",
+      "forest",
+      "forest",
+      "void"
+    ],
+    [
+      "forest",
+      "forest",
+      "ruins",
+      "forest",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "forest",
+      "ruins",
+      "forest",
+      "forest",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "forest",
+      "forest",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "forest",
+      "forest",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "forest",
+      "forest",
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "forest",
+      "forest",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "forest",
+      "forest",
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "cobblestone_road",
+      "cobblestone_road",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "ruins",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "cobblestone_road",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "ruins",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "cobblestone_road",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "cobblestone_road",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "cobblestone_road",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "void"
+    ],
+    [
+      "void",
+      "void",
+      "void",
+      "void",
+      "void",
+      "stone_floor",
+      "stone_floor",
+      "void",
+      "void",
+      "void",
+      "void",
+      "void",
+      "void",
+      "void",
+      "void"
+    ]
+  ],
+  "market": {
+    "roads": [
+      {
+        "row": 9,
+        "col": 7,
+        "layout": "bend",
+        "rotation": 1
+      },
+      {
+        "row": 9,
+        "col": 6,
+        "layout": "bend",
+        "rotation": 3
+      },
+      {
+        "row": 10,
+        "col": 6,
+        "layout": "straight",
+        "rotation": 0
+      },
+      {
+        "row": 11,
+        "col": 6,
+        "layout": "straight",
+        "rotation": 0
+      },
+      {
+        "row": 12,
+        "col": 6,
+        "layout": "straight",
+        "rotation": 0
+      },
+      {
+        "row": 13,
+        "col": 6,
+        "layout": "straight",
+        "rotation": 0
+      }
+    ],
+    "floors": [
+      {
+        "row": 5,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Pantry",
+        "furnished": false
+      },
+      {
+        "row": 5,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great hall",
+        "furnished": false
+      },
+      {
+        "row": 5,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great hall",
+        "furnished": false,
+        "doorDirection": 2
+      },
+      {
+        "row": 5,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great chamber",
+        "furnished": false
+      },
+      {
+        "row": 5,
+        "col": 8,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great chamber",
+        "furnished": false
+      },
+      {
+        "row": 4,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Kitchen",
+        "furnished": false
+      },
+      {
+        "row": 4,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great hall",
+        "furnished": true
+      },
+      {
+        "row": 4,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great hall",
+        "furnished": false
+      },
+      {
+        "row": 4,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great chamber",
+        "furnished": true
+      },
+      {
+        "row": 4,
+        "col": 8,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great chamber",
+        "furnished": false
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Kitchen",
+        "furnished": false
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great hall",
+        "furnished": false
+      },
+      {
+        "row": 3,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Great hall",
+        "furnished": false
+      },
+      {
+        "row": 3,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Chapel",
+        "furnished": false
+      },
+      {
+        "row": 3,
+        "col": 8,
+        "roof": false,
+        "buildingId": "house-5-6",
+        "room": "Chapel",
+        "furnished": false
+      }
+    ],
+    "features": [
+      {
+        "id": "house-5-6-5-4-2",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 4,
+        "direction": 2,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-5-4-3",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 4,
+        "direction": 3,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-5-5-2",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 5,
+        "direction": 2,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-5-6-1",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 6,
+        "direction": 1,
+        "kind": "door",
+        "material": "stone",
+        "hp": 2,
+        "marked": false,
+        "style": "castle",
+        "maxHp": 2
+      },
+      {
+        "id": "house-5-6-5-6-2",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 6,
+        "direction": 2,
+        "kind": "door",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "name": "Inner portcullis",
+        "gate": "portcullis",
+        "locked": true,
+        "lockDC": 14,
+        "keyId": "keep-screen",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-5-7-2",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 7,
+        "direction": 2,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-5-8-1",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 8,
+        "direction": 1,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-5-8-2",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 8,
+        "direction": 2,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-4-4-3",
+        "buildingId": "house-5-6",
+        "row": 4,
+        "col": 4,
+        "direction": 3,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-4-6-1",
+        "buildingId": "house-5-6",
+        "row": 4,
+        "col": 6,
+        "direction": 1,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": false,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-4-8-1",
+        "buildingId": "house-5-6",
+        "row": 4,
+        "col": 8,
+        "direction": 1,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-3-4-0",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 4,
+        "direction": 0,
+        "kind": "window",
+        "material": "stone",
+        "hp": 2,
+        "marked": true,
+        "style": "castle",
+        "opening": "arrow-slit",
+        "maxHp": 2
+      },
+      {
+        "id": "house-5-6-3-4-3",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 4,
+        "direction": 3,
+        "kind": "window",
+        "material": "stone",
+        "hp": 2,
+        "marked": true,
+        "style": "castle",
+        "opening": "arrow-slit",
+        "maxHp": 2
+      },
+      {
+        "id": "house-5-6-3-5-0",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 5,
+        "direction": 0,
+        "kind": "window",
+        "material": "stone",
+        "hp": 2,
+        "marked": true,
+        "style": "castle",
+        "opening": "arrow-slit",
+        "maxHp": 2
+      },
+      {
+        "id": "house-5-6-3-6-0",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 6,
+        "direction": 0,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "style": "castle",
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-3-6-1",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 6,
+        "direction": 1,
+        "kind": "wall",
+        "material": "stone",
+        "hp": 4,
+        "marked": false,
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 4
+      },
+      {
+        "id": "house-5-6-3-7-0",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 7,
+        "direction": 0,
+        "kind": "window",
+        "material": "stone",
+        "hp": 2,
+        "marked": true,
+        "style": "castle",
+        "opening": "noble",
+        "maxHp": 2
+      },
+      {
+        "id": "house-5-6-3-8-0",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 8,
+        "direction": 0,
+        "kind": "window",
+        "material": "stone",
+        "hp": 2,
+        "marked": true,
+        "style": "castle",
+        "opening": "noble",
+        "maxHp": 2
+      },
+      {
+        "id": "house-5-6-3-8-1",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 8,
+        "direction": 1,
+        "kind": "window",
+        "material": "stone",
+        "hp": 2,
+        "marked": true,
+        "style": "castle",
+        "opening": "noble",
+        "maxHp": 2
+      },
+      {
+        "id": "keep-partition-3-4-1",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 4,
+        "direction": 1,
+        "kind": "wall",
+        "hp": 4,
+        "material": "stone",
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 4
+      },
+      {
+        "id": "keep-partition-4-4-1",
+        "buildingId": "house-5-6",
+        "row": 4,
+        "col": 4,
+        "direction": 1,
+        "kind": "door",
+        "hp": 3,
+        "material": "stone",
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 3
+      },
+      {
+        "id": "keep-partition-4-4-2",
+        "buildingId": "house-5-6",
+        "row": 4,
+        "col": 4,
+        "direction": 2,
+        "kind": "door",
+        "hp": 3,
+        "material": "stone",
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 3
+      },
+      {
+        "id": "keep-partition-5-4-1",
+        "buildingId": "house-5-6",
+        "row": 5,
+        "col": 4,
+        "direction": 1,
+        "kind": "wall",
+        "hp": 4,
+        "material": "stone",
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 4
+      },
+      {
+        "id": "keep-partition-3-7-2",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 7,
+        "direction": 2,
+        "kind": "door",
+        "hp": 3,
+        "material": "stone",
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 3
+      },
+      {
+        "id": "keep-partition-3-8-2",
+        "buildingId": "house-5-6",
+        "row": 3,
+        "col": 8,
+        "direction": 2,
+        "kind": "wall",
+        "hp": 4,
+        "material": "stone",
+        "style": "castle",
+        "partitionRoom": true,
+        "maxHp": 4
+      },
+      {
+        "id": "keep-spine-well",
+        "row": 4,
+        "col": 6,
+        "kind": "well",
+        "style": "castle",
+        "material": "stone",
+        "hp": 3,
+        "marked": true,
+        "maxHp": 3
+      },
+      {
+        "id": "forebuilding-8-7-1",
+        "row": 8,
+        "col": 7,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-8-7-2",
+        "row": 8,
+        "col": 7,
+        "direction": 2,
+        "kind": "door",
+        "style": "castle",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "maxHp": 4
+      },
+      {
+        "id": "forebuilding-8-7-3",
+        "row": 8,
+        "col": 7,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-7-7-0",
+        "row": 7,
+        "col": 7,
+        "direction": 0,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-7-7-1",
+        "row": 7,
+        "col": 7,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-7-6-2",
+        "row": 7,
+        "col": 6,
+        "direction": 2,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-7-6-3",
+        "row": 7,
+        "col": 6,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-6-6-1",
+        "row": 6,
+        "col": 6,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "forebuilding-6-6-3",
+        "row": 6,
+        "col": 6,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-3-0",
+        "row": 2,
+        "col": 3,
+        "direction": 0,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-3-2",
+        "row": 10,
+        "col": 3,
+        "direction": 2,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-4-0",
+        "row": 2,
+        "col": 4,
+        "direction": 0,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-4-2",
+        "row": 10,
+        "col": 4,
+        "direction": 2,
+        "kind": "door",
+        "style": "castle",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "maxHp": 4
+      },
+      {
+        "id": "curtain-2-5-0",
+        "row": 2,
+        "col": 5,
+        "direction": 0,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-5-2",
+        "row": 10,
+        "col": 5,
+        "direction": 2,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-6-0",
+        "row": 2,
+        "col": 6,
+        "direction": 0,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-6-2",
+        "row": 10,
+        "col": 6,
+        "direction": 2,
+        "kind": "door",
+        "style": "castle",
+        "material": "stone",
+        "hp": 4,
+        "marked": true,
+        "maxHp": 4
+      },
+      {
+        "id": "curtain-2-7-0",
+        "row": 2,
+        "col": 7,
+        "direction": 0,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-7-2",
+        "row": 10,
+        "col": 7,
+        "direction": 2,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-8-0",
+        "row": 2,
+        "col": 8,
+        "direction": 0,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-8-2",
+        "row": 10,
+        "col": 8,
+        "direction": 2,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-9-0",
+        "row": 2,
+        "col": 9,
+        "direction": 0,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-9-2",
+        "row": 10,
+        "col": 9,
+        "direction": 2,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-10-0",
+        "row": 2,
+        "col": 10,
+        "direction": 0,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-10-2",
+        "row": 10,
+        "col": 10,
+        "direction": 2,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-3-3",
+        "row": 2,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-2-10-1",
+        "row": 2,
+        "col": 10,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-3-3-3",
+        "row": 3,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-3-10-1",
+        "row": 3,
+        "col": 10,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-4-3-3",
+        "row": 4,
+        "col": 3,
+        "direction": 3,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-4-10-1",
+        "row": 4,
+        "col": 10,
+        "direction": 1,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-5-3-3",
+        "row": 5,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-5-10-1",
+        "row": 5,
+        "col": 10,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-6-3-3",
+        "row": 6,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-6-10-1",
+        "row": 6,
+        "col": 10,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-7-3-3",
+        "row": 7,
+        "col": 3,
+        "direction": 3,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-7-10-1",
+        "row": 7,
+        "col": 10,
+        "direction": 1,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-8-3-3",
+        "row": 8,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-8-10-1",
+        "row": 8,
+        "col": 10,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-9-3-3",
+        "row": 9,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-9-10-1",
+        "row": 9,
+        "col": 10,
+        "direction": 1,
+        "kind": "wall",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-3-3",
+        "row": 10,
+        "col": 3,
+        "direction": 3,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "curtain-10-10-1",
+        "row": 10,
+        "col": 10,
+        "direction": 1,
+        "kind": "window",
+        "style": "castle",
+        "material": "stone",
+        "hp": 6,
+        "marked": true,
+        "opening": "arrow-slit",
+        "maxHp": 6
+      },
+      {
+        "id": "tower-1-2",
+        "row": 1,
+        "col": 2,
+        "kind": "tower",
+        "style": "castle",
+        "material": "stone",
+        "hp": 8,
+        "fixed": true,
+        "maxHp": 8
+      },
+      {
+        "id": "tower-1-11",
+        "row": 1,
+        "col": 11,
+        "kind": "tower",
+        "style": "castle",
+        "material": "stone",
+        "hp": 8,
+        "fixed": true,
+        "maxHp": 8
+      },
+      {
+        "id": "tower-10-2",
+        "row": 10,
+        "col": 2,
+        "kind": "tower",
+        "style": "castle",
+        "material": "stone",
+        "hp": 8,
+        "fixed": true,
+        "maxHp": 8
+      },
+      {
+        "id": "tower-10-11",
+        "row": 10,
+        "col": 11,
+        "kind": "tower",
+        "style": "castle",
+        "material": "stone",
+        "hp": 8,
+        "fixed": true,
+        "maxHp": 8
+      }
+    ],
+    "loot": [
+      {
+        "id": "keep-waiting-room-key",
+        "row": 7,
+        "col": 7,
+        "item": "key:keep-screen"
+      }
+    ],
+    "losses": {},
+    "civilians": [
+      {
+        "id": "keep-gardener",
+        "name": "Keep gardener",
+        "row": 8,
+        "col": 5,
+        "refuge": [
+          12,
+          5
+        ]
+      },
+      {
+        "id": "keep-cook",
+        "name": "Keep cook",
+        "row": 9,
+        "col": 8,
+        "refuge": [
+          11,
+          7
+        ],
+        "escort": true
+      },
+      {
+        "id": "keep-attendant",
+        "name": "Chapel attendant",
+        "row": 8,
+        "col": 9,
+        "refuge": [
+          10,
+          9
+        ]
+      }
+    ],
+    "braziers": [
+      [
+        9,
+        7,
+        0.32
+      ],
+      [
+        4,
+        4,
+        -0.28
+      ]
+    ],
+    "furnishings": [
+      {
+        "asset": "castle-fountain",
+        "row": 7,
+        "col": 4
+      },
+      {
+        "asset": "castle-fountain",
+        "row": 7,
+        "col": 9
+      },
+      {
+        "asset": "hall-tapestry",
+        "row": 3,
+        "col": 5,
+        "yMm": 17,
+        "heightMm": 27
+      },
+      {
+        "asset": "hall-tapestry",
+        "row": 3,
+        "col": 7,
+        "yMm": 17,
+        "heightMm": 27
+      },
+      {
+        "asset": "oak-sideboard",
+        "row": 3,
+        "col": 4,
+        "yMm": 12
+      },
+      {
+        "asset": "oak-sideboard",
+        "row": 3,
+        "col": 8,
+        "yMm": 12
+      },
+      {
+        "asset": "oak-chair",
+        "row": 4,
+        "col": 5,
+        "xMm": -13
+      },
+      {
+        "asset": "oak-chair",
+        "row": 4,
+        "col": 7,
+        "xMm": -13
+      }
+    ],
+    "areas": [
+      {
+        "name": "Keep grounds",
+        "cells": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            5
+          ],
+          [
+            0,
+            6
+          ],
+          [
+            0,
+            7
+          ],
+          [
+            0,
+            8
+          ],
+          [
+            0,
+            9
+          ],
+          [
+            0,
+            10
+          ],
+          [
+            0,
+            11
+          ],
+          [
+            0,
+            12
+          ],
+          [
+            0,
+            13
+          ],
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            1,
+            5
+          ],
+          [
+            1,
+            6
+          ],
+          [
+            1,
+            7
+          ],
+          [
+            1,
+            8
+          ],
+          [
+            1,
+            9
+          ],
+          [
+            1,
+            10
+          ],
+          [
+            1,
+            11
+          ],
+          [
+            1,
+            12
+          ],
+          [
+            1,
+            13
+          ],
+          [
+            2,
+            0
+          ],
+          [
+            2,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            5
+          ],
+          [
+            2,
+            6
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            2,
+            8
+          ],
+          [
+            2,
+            9
+          ],
+          [
+            2,
+            10
+          ],
+          [
+            2,
+            11
+          ],
+          [
+            2,
+            12
+          ],
+          [
+            2,
+            13
+          ],
+          [
+            3,
+            0
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            3,
+            5
+          ],
+          [
+            3,
+            6
+          ],
+          [
+            3,
+            7
+          ],
+          [
+            3,
+            8
+          ],
+          [
+            3,
+            9
+          ],
+          [
+            3,
+            10
+          ],
+          [
+            3,
+            11
+          ],
+          [
+            3,
+            12
+          ],
+          [
+            3,
+            13
+          ],
+          [
+            4,
+            0
+          ],
+          [
+            4,
+            1
+          ],
+          [
+            4,
+            2
+          ],
+          [
+            4,
+            3
+          ],
+          [
+            4,
+            4
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            4,
+            7
+          ],
+          [
+            4,
+            8
+          ],
+          [
+            4,
+            9
+          ],
+          [
+            4,
+            10
+          ],
+          [
+            4,
+            11
+          ],
+          [
+            4,
+            12
+          ],
+          [
+            4,
+            13
+          ],
+          [
+            5,
+            0
+          ],
+          [
+            5,
+            1
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            5,
+            3
+          ],
+          [
+            5,
+            4
+          ],
+          [
+            5,
+            5
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            5,
+            7
+          ],
+          [
+            5,
+            8
+          ],
+          [
+            5,
+            9
+          ],
+          [
+            5,
+            10
+          ],
+          [
+            5,
+            11
+          ],
+          [
+            5,
+            12
+          ],
+          [
+            5,
+            13
+          ],
+          [
+            6,
+            0
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            6,
+            2
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            6,
+            4
+          ],
+          [
+            6,
+            5
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            6,
+            7
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            6,
+            9
+          ],
+          [
+            6,
+            10
+          ],
+          [
+            6,
+            11
+          ],
+          [
+            6,
+            12
+          ],
+          [
+            6,
+            13
+          ],
+          [
+            7,
+            0
+          ],
+          [
+            7,
+            1
+          ],
+          [
+            7,
+            2
+          ],
+          [
+            7,
+            3
+          ],
+          [
+            7,
+            4
+          ],
+          [
+            7,
+            5
+          ],
+          [
+            7,
+            6
+          ],
+          [
+            7,
+            7
+          ],
+          [
+            7,
+            8
+          ],
+          [
+            7,
+            9
+          ],
+          [
+            7,
+            10
+          ],
+          [
+            7,
+            11
+          ],
+          [
+            7,
+            12
+          ],
+          [
+            7,
+            13
+          ],
+          [
+            8,
+            0
+          ],
+          [
+            8,
+            1
+          ],
+          [
+            8,
+            2
+          ],
+          [
+            8,
+            3
+          ],
+          [
+            8,
+            4
+          ],
+          [
+            8,
+            5
+          ],
+          [
+            8,
+            6
+          ],
+          [
+            8,
+            7
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            8,
+            9
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            8,
+            11
+          ],
+          [
+            8,
+            12
+          ],
+          [
+            8,
+            13
+          ],
+          [
+            9,
+            0
+          ],
+          [
+            9,
+            1
+          ],
+          [
+            9,
+            2
+          ],
+          [
+            9,
+            3
+          ],
+          [
+            9,
+            4
+          ],
+          [
+            9,
+            5
+          ],
+          [
+            9,
+            6
+          ],
+          [
+            9,
+            7
+          ],
+          [
+            9,
+            8
+          ],
+          [
+            9,
+            9
+          ],
+          [
+            9,
+            10
+          ],
+          [
+            9,
+            11
+          ],
+          [
+            9,
+            12
+          ],
+          [
+            9,
+            13
+          ],
+          [
+            10,
+            0
+          ],
+          [
+            10,
+            1
+          ],
+          [
+            10,
+            2
+          ],
+          [
+            10,
+            3
+          ],
+          [
+            10,
+            4
+          ],
+          [
+            10,
+            5
+          ],
+          [
+            10,
+            6
+          ],
+          [
+            10,
+            7
+          ],
+          [
+            10,
+            8
+          ],
+          [
+            10,
+            9
+          ],
+          [
+            10,
+            10
+          ],
+          [
+            10,
+            11
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            10,
+            13
+          ],
+          [
+            11,
+            0
+          ],
+          [
+            11,
+            1
+          ],
+          [
+            11,
+            2
+          ],
+          [
+            11,
+            3
+          ],
+          [
+            11,
+            4
+          ],
+          [
+            11,
+            5
+          ],
+          [
+            11,
+            6
+          ],
+          [
+            11,
+            7
+          ],
+          [
+            11,
+            8
+          ],
+          [
+            11,
+            9
+          ],
+          [
+            11,
+            10
+          ],
+          [
+            11,
+            11
+          ],
+          [
+            11,
+            12
+          ],
+          [
+            11,
+            13
+          ],
+          [
+            12,
+            0
+          ],
+          [
+            12,
+            1
+          ],
+          [
+            12,
+            2
+          ],
+          [
+            12,
+            3
+          ],
+          [
+            12,
+            4
+          ],
+          [
+            12,
+            5
+          ],
+          [
+            12,
+            6
+          ],
+          [
+            12,
+            7
+          ],
+          [
+            12,
+            8
+          ],
+          [
+            12,
+            9
+          ],
+          [
+            12,
+            10
+          ],
+          [
+            12,
+            11
+          ],
+          [
+            12,
+            12
+          ],
+          [
+            12,
+            13
+          ],
+          [
+            13,
+            0
+          ],
+          [
+            13,
+            1
+          ],
+          [
+            13,
+            2
+          ],
+          [
+            13,
+            3
+          ],
+          [
+            13,
+            4
+          ],
+          [
+            13,
+            5
+          ],
+          [
+            13,
+            6
+          ],
+          [
+            13,
+            7
+          ],
+          [
+            13,
+            8
+          ],
+          [
+            13,
+            9
+          ],
+          [
+            13,
+            10
+          ],
+          [
+            13,
+            11
+          ],
+          [
+            13,
+            12
+          ],
+          [
+            13,
+            13
+          ]
+        ]
+      },
+      {
+        "name": "Raised gallery",
+        "cells": [
+          [
+            14,
+            5
+          ],
+          [
+            14,
+            6
+          ]
+        ],
+        "offset": [
+          0,
+          -11,
+          1
+        ],
+        "surfaceHeightMm": 56
+      }
+    ],
+    "links": [
+      {
+        "name": "Gallery stair",
+        "kind": "stairs",
+        "ends": [
+          [
+            4,
+            5
+          ],
+          [
+            14,
+            5
+          ]
+        ]
+      }
+    ],
+    "buildings": [
+      {
+        "id": "house-5-6",
+        "typeId": "keep",
+        "row": 4,
+        "col": 6,
+        "direction": 2,
+        "entrance": {
+          "row": 5,
+          "col": 6,
+          "direction": 2
+        },
+        "style": "royal-keep",
+        "width": 5,
+        "depth": 3
+      }
+    ]
+  },
+  "props": [],
+  "objectives": [],
+  "aiConfigs": {},
+  "campaign": null
+}

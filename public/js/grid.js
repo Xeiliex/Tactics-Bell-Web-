@@ -101,7 +101,7 @@ function Grid(size) {
 }
 
 function blocksGridEdge(feature) {
-  return feature.hp > 0 && (feature.kind !== 'door' || feature.locked);
+  return feature.hp > 0 && (feature.kind !== 'door' || feature.locked || feature.closed === true);
 }
 
 function gridEdgeKey(row, col, otherRow, otherCol) {
@@ -232,9 +232,10 @@ Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
       if (feature.style === 'castle' && feature.hp > 0) {
         var keep = !!feature.buildingId;
         if (height >= (keep ? 128 : 120)) return;
-        if (feature.kind === 'door' && !feature.locked && height <= (keep ? 45 : 69)) return;
+        if (feature.kind === 'window' && feature.shuttered) { visible = false; return; }
+        if (feature.kind === 'door' && !blocksGridEdge(feature) && height <= (keep ? 45 : 69)) return;
         if (feature.kind === 'window' && ranged && height >= 22 && height <= 46) {
-          cover = Math.max(cover, feature.opening ? 4 : 2);
+          cover = Math.max(cover, feature.opening === 'arrow-slit' ? 4 : 2);
         } else if (feature.opening === 'noble' && ranged && height >= 75 && height <= 102) {
           cover = Math.max(cover, 2);
         }
@@ -243,7 +244,9 @@ Grid.prototype.shotProfile = function (row, col, endRow, endCol, ranged) {
       }
       if (elevated && height >= 40) return;
       if (!blocksGridEdge(feature)) return;
-      if ((feature.kind === 'window' || feature.kind === 'fence') && ranged) cover = 2;
+      if (feature.kind === 'window' && ranged && !feature.shuttered) {
+        cover = Math.max(cover, feature.opening === 'arrow-slit' ? 4 : 2);
+      } else if (feature.kind === 'fence' && ranged) cover = Math.max(cover,2);
       else visible = false;
     });
   }

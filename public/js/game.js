@@ -95,6 +95,9 @@ var game = (function () {
     if (!g.player) return;
     try {
       var data = { stage: g.stage, gold: g.gold || 0, stash: copyInventory(g.stash), supplyStock: g.supplyStock };
+      if (g.story) data.story = g.story.saveState();
+      if (g.npc) data.npcs = g.npc.saveState();
+      if (g.rumors) data.rumors = g.rumors.saveState();
       if (g.district && !g.district.returnToEditor) {
         data.bellmarch = bellmarchCopy(g.district.state);
         data.bellmarch.story = !!g.story;
@@ -155,13 +158,105 @@ var game = (function () {
     }
   }
 
+  function disposeTitleBackdrop() {
+    var backdrop = g._titleBackdrop;
+    if (!backdrop) return;
+    g._titleBackdrop = null;
+    backdrop.scene.dispose();
+    backdrop.canvas.hidden = true;
+    document.getElementById('screen-title').classList.remove('has-live-town');
+  }
+
+  function refreshTitleBackdrop() {
+    var title = document.getElementById('screen-title');
+    var canvas = document.getElementById('title-bg-canvas');
+    if (!canvas || typeof BABYLON === 'undefined' || GRAPHICS_QUALITY === 'low' ||
+        title.classList.contains('hidden') || window.location.hash === '#editor' || g.scene?.engine || g.district?.scene?.engine) {
+      disposeTitleBackdrop();
+      return;
+    }
+    if (g._titleBackdrop) return;
+    var savedGame = loadSave();
+    var scenario = createBellmarchScenario();
+    var saved = savedGame?.bellmarch;
+    if (!saved || saved.id !== scenario.district.id || !Number.isFinite(saved.minute) ||
+        !Array.isArray(saved.party) || !saved.party.length ||
+        !saved.party.every(cell => Array.isArray(cell) && cell.length === 2 && cell.every(Number.isInteger) &&
+          cell.every(value => value >= 0 && value < scenario.width))) saved = null;
+    var members = (saved && savedGame.party?.length ? savedGame.party : [
+      {name:'Traveler',race:'human',classId:'mage',gender:'female',inventory:['healing-potion']},
+      ALLY_PRESETS[0],ALLY_PRESETS[1]
+    ]).map((config,index) => {
+      var unit = createPartyMember({...config,isPlayer:index === 0,isAlly:index > 0});
+      if (saved && Number.isFinite(config.hp)) unit.hp = config.hp;
+      return unit;
+    });
+    var preview = new BellmarchSession({player:members[0],allies:members.slice(1)},scenario,saved || {minute:1095});
+    canvas.hidden = false;
+    canvas.classList.add('warming-town');
+    var scene = new GameScene();
+    try {
+      scene.init('title-bg-canvas',{district:true,backdrop:true});
+      if (!scene.engine) { canvas.hidden = true; return; }
+      preview.prepareGrid();
+      scene.renderGrid(preview.grid);
+      scene.renderUnits(preview.visibleUnits(),{hideWeapons:true});
+      lightMarketSquare(scene,preview.state.minute % BELLMARCH_DAY);
+      var cell = saved ? preview.state.party[0] : scenario.market.marketSquare.focus;
+      Object.assign(scene.camera,{alpha:-2.45,beta:.78,radius:18});
+      scene.camera.setTarget(scene.gridToWorld(...cell));
+      var orbit = scene.scene.onBeforeRenderObservable.add(() => {
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          scene.camera.alpha += .0014*Math.min(scene.engine.getDeltaTime(),50)/(1000/60);
+        }
+      });
+      g._titleBackdrop = {scene,canvas,preview,orbit,saved};
+      var backdrop = g._titleBackdrop;
+      scene.whenTownReady().then(() => {
+        if (g._titleBackdrop !== backdrop) return;
+        canvas.classList.remove('warming-town');
+        title.classList.add('has-live-town');
+      });
+    } catch (error) {
+      scene.dispose();
+      canvas.hidden = true;
+      console.warn('Could not render the title town',error);
+    }
+  }
+
+  function startInstantDemo() {
+    g.stage = 1;
+    g.player = null;
+    g.allies = [];
+    g.story = new StoryManager(g);
+    g.npc = new NPCManager(g);
+    g.rumors = new RumorManager(g);
+    g.gold = 15;
+    g.stash = [];
+    g.supplyStock = null;
+    g._pendingSave = null;
+    g.partyConfig = [
+      {name:'Alina',race:'human',classId:'mage',gender:'female',hairStyle:'long',
+        hairColor:'auburn',backgroundId:'wanderer',inventory:['stillbell','healing-potion']},
+      {name:'Sareth',race:'human',classId:'archer'},
+      {name:'Ser Garren',race:'human',classId:'warrior'},
+      {name:'Vespera',race:'human',classId:'mage',gender:'female',hairStyle:'long'}
+    ];
+    g.story.startStory(0);
+  }
+
   // ─── Boot ───────────────────────────────────────────────────────────────────
 
   function init() {
     g.ui = new GameUI(g);
     g.npc = new NPCManager(g);
+    g.rumors = new RumorManager(g);
+    g.loot = new LootManager();
+    if (typeof fetch === 'function') fetch('data/items.json').then(response => response.ok ? response.json() : null)
+      .then(catalog => { if (catalog) g.loot.loadCatalog(catalog); }).catch(() => {});
     g.ui.showTitleScreen();
     _updateContinueButton();
+    refreshTitleBackdrop();
 
     // Defer button listener attachment to next animation frame
     // to ensure loading screen is hidden and DOM is fully settled
@@ -182,6 +277,7 @@ var game = (function () {
         GRAPHICS_QUALITY = (GRAPHICS_QUALITY === 'low') ? 'high' : 'low';
         try { localStorage.setItem('tactics-bell-gfx', GRAPHICS_QUALITY); } catch (e) {}
         updateBtn();
+        refreshTitleBackdrop();
       });
       updateBtn();
     }());
@@ -240,6 +336,8 @@ var game = (function () {
       });
     }
 
+    getBtn('btn-instant-demo')?.addEventListener('click',startInstantDemo);
+
     // Title → Story Mode
     btn = getBtn('btn-story-mode');
     if (btn) {
@@ -248,6 +346,8 @@ var game = (function () {
         g.player      = null;
         g.partyConfig = null;
         g.story       = new StoryManager(g);
+        g.npc         = new NPCManager(g);
+        g.rumors      = new RumorManager(g);
         g.gold        = 15;
         g.stash       = [];
         g.supplyStock = null;
@@ -256,7 +356,10 @@ var game = (function () {
     }
 
     btn = getBtn('btn-bellmarch');
-    if (btn) btn.addEventListener('click', function () { openBellmarchDemo(); });
+    if (btn) btn.addEventListener('click', function () {
+      if (loadSave()?.bellmarch && g._titleBackdrop?.saved) document.getElementById('btn-continue-game').click();
+      else openBellmarchDemo();
+    });
 
     // Title → Quick Match
     btn = getBtn('btn-quick-match');
@@ -321,7 +424,14 @@ var game = (function () {
         }
 
         g._pendingSave = save;
-        startBattle(false);
+        g.npc = new NPCManager(g);
+        g.npc.loadState(save.npcs);
+        g.rumors = new RumorManager(g);
+        g.rumors.loadState(save.rumors);
+        g.story = save.story || save.bellmarch?.story ? new StoryManager(g) : null;
+        if (g.story) g.story.loadState(save.story);
+        if (save.bellmarch) _setupBattle(false);
+        else startBattle(false);
       });
     }
 
@@ -356,7 +466,8 @@ var game = (function () {
         }
         // The confirmation dialog was removed; proceed directly to battle.
         // g.ui.showBattleConfirmScreen(g.stage, g.story);
-        startBattle(true);
+        if (g.story) g.story.startStory(0);
+        else startBattle(true);
       });
     }
 
@@ -402,7 +513,8 @@ var game = (function () {
     };
     getBtn('btn-cancel-potion').onclick = function () {
       var combat = g.combat;
-      if (!combat || !combat.aimingPotion) return;
+      if (!combat || (!combat.aimingPotion && !combat.windowAim)) return;
+      combat.windowAim = null;
       combat.aimingPotion = false;
       combat.targetableTiles = [];
       combat.state = COMBAT_STATE.PLAYER_ACTION;
@@ -505,6 +617,7 @@ var game = (function () {
           portrait:     heroSlot.portrait     || null,
           level:        1,
           exp:          0,
+          inventory:    heroSlot.inventory,
           isPlayer:     true
         });
       } else {
@@ -561,7 +674,12 @@ var game = (function () {
     }
 
     // 3. Generate stage
-    g.grid = createBattlefield(g.stage, new URLSearchParams(window.location.search));
+    g.grid = g.story?._currentChapter()?.id === 0 ? createHillsideGrid() :
+      createBattlefield(g.stage, new URLSearchParams(window.location.search));
+    if (g.story?._currentChapter()?.id === 1) {
+      const survivor = g.grid.market?.civilians?.at(-1);
+      if (survivor) Object.assign(survivor,{id:'survivor-tomas',name:'Tomas',escort:true});
+    }
 
     // 4. Create allies from partyConfig (slots 1 and 2), falling back to AI presets
     var previousAllies = isNewGame ? [] : (g.allies || []);
@@ -603,13 +721,10 @@ var game = (function () {
       aiIdx++;
     }
 
-    if ((isNewGame && g.story) || savedDistrict) {
-      if (savedDistrict) {
-        g.story = savedDistrict.story ? new StoryManager(g) : null;
-        [g.player,...g.allies].forEach((unit,index) => {
-          if (Number.isFinite(g.partyConfig[index]?.hp)) unit.hp = g.partyConfig[index].hp;
-        });
-      }
+    if (savedDistrict) {
+      [g.player,...g.allies].forEach((unit,index) => {
+        if (Number.isFinite(g.partyConfig[index]?.hp)) unit.hp = g.partyConfig[index].hp;
+      });
       openBellmarch(createBellmarchScenario(),savedDistrict);
       return;
     }
@@ -725,12 +840,36 @@ var game = (function () {
   }
 
   function openBellmarch(scenario, saved, returnToEditor) {
+    if (g.story && !returnToEditor) {
+      scenario = bellmarchCopy(scenario);
+      const contacts = [
+        ['tavern-brennan','tavern',[27,10]],
+        ['survivor-tomas','tomas-home',[27,13]],
+        ['factor-halden','halden-home',[27,14]],
+        ['kin-mina','mina-home',[26,14]],
+        ['fence-fenn','fenn-home',[26,15]],
+        ['kin-hilda','hilda-home',[26,16]]
+      ];
+      for (const [id,anchor,cell] of contacts) {
+        if (!g.npc.isNPCAlive(id)) continue;
+        const npc = g.npc.getNPC(id);
+        scenario.district.anchors[anchor] = {name:id === 'tavern-brennan' ? 'Tavern' : npc.name,cell};
+        scenario.district.npcs.push({id,name:npc.name,refuge:'refuge',schedule:[{minute:0,anchor}]});
+      }
+    }
     var errors = validateBellmarch(scenario);
     if (errors.length) throw new Error(errors.join(' · '));
     g.district?.close();
     g.district = new BellmarchSession(g,scenario,saved);
     g.district.returnToEditor = returnToEditor;
-    g.district.open();
+    var live = !returnToEditor && g._titleBackdrop;
+    if (live && JSON.stringify(live.saved || {minute:1095}) === JSON.stringify(saved || null)) {
+      g._titleBackdrop = null;
+      g.district.openFromLiveScene(live);
+    } else {
+      disposeTitleBackdrop();
+      g.district.open();
+    }
   }
 
   function openBellmarchDemo(scenario = createBellmarchScenario(), returnToEditor) {
@@ -739,11 +878,14 @@ var game = (function () {
     g.stash = [];
     g.supplyStock = null;
     g.story = null;
+    g.npc = new NPCManager(g);
+    g.rumors = new RumorManager(g);
     g.partyConfig = null;
     g.player = createPartyMember({name:'Traveler', race:'human', classId:'mage', gender:'female', isPlayer:true,
       inventory:['healing-potion']});
     g.allies = [createAlly(ALLY_PRESETS[0],1),createAlly(ALLY_PRESETS[1],1)];
-    var preview = returnToEditor && Number.isInteger(scenario.previewMinute) ? {minute:scenario.previewMinute} : undefined;
+    var preview = returnToEditor && Number.isInteger(scenario.previewMinute) ? {minute:scenario.previewMinute}
+      : !returnToEditor && g._titleBackdrop && !g._titleBackdrop.saved ? {minute:1095} : undefined;
     openBellmarch(scenario,preview,returnToEditor);
   }
 
@@ -798,6 +940,9 @@ var game = (function () {
     var civilians;
     function returnToTown(won) {
       mergeBellmarchBattle(session.state,grid,members,civilians);
+      if (!session.returnToEditor) civilians.forEach(civilian => {
+        if (!civilian.isAlive()) g.npc.markNPCDead(civilian.civilian.id,'Bellmarch disturbance');
+      });
       flags.forEach(([member,player,ally]) => { member.isPlayer = player; member.isAlly = ally; member.bellmarchMoving = false; });
       if (!session.party.some(unit => unit.isAlive())) {
         session.party[0].hp = 1;
@@ -834,6 +979,8 @@ var game = (function () {
     var nextStage = document.getElementById('playtest-campaign-route');
     var playtestName = document.getElementById('playtest-name');
     var stageDisplay = document.getElementById('stage-display');
+    var battleScreen = document.getElementById('screen-battle');
+    battleScreen.classList?.add('editor-playtest');
     playtestName.textContent = scenario.name || 'Playtest';
     playtestName.hidden = false;
     stageDisplay.hidden = true;
@@ -856,6 +1003,7 @@ var game = (function () {
       g.scene = null;
       g.combat = null;
       Object.assign(g, previous);
+      battleScreen.classList?.remove('editor-playtest');
       back.hidden = true;
       back.onclick = null;
       act.hidden = true;
@@ -1032,6 +1180,9 @@ var game = (function () {
   function onVictory(expGained) {
     // In story mode the StoryManager handles EXP, level-up, and cutscenes
     if (g.story) {
+      const tomas = g.combat?.units.find(unit => unit.civilian?.id === 'survivor-tomas');
+      if (tomas?.isAlive()) g.npc.markNPCSaved('survivor-tomas');
+      else if (tomas) g.npc.markNPCDead('survivor-tomas','Alderbrook fire');
       g.story.onBattleVictory(expGained);
       return;
     }
@@ -1387,7 +1538,7 @@ var game = (function () {
   function _hostStartMultiplayer() {
     var hostParty  = _buildQuickParty();
     var guestParty = _buildQuickParty();
-    var rawGrid    = createBattlefield(1, new URLSearchParams(window.location.search));
+    var rawGrid    = createBattlefield(1, new URLSearchParams(window.location.search),Math.floor(Math.random() * 0x100000000));
     var gridData   = _serializeGrid(rawGrid);
     var weatherKey = (function () {
       var keys = Object.keys(WEATHER_TYPES);
@@ -1584,6 +1735,8 @@ var game = (function () {
   }
 
   // Expose functions needed by StoryManager and auth module
+  g.refreshTitleBackdrop = refreshTitleBackdrop;
+  g.disposeTitleBackdrop = disposeTitleBackdrop;
   g.startBattle          = startBattle;
   g.playBellmarch        = openBellmarchDemo;
   g.beginDistrictFight   = beginDistrictFight;
@@ -1591,9 +1744,14 @@ var game = (function () {
     if (!g.story || !g.district || g.district.questNode().id !== 'complete') return;
     g.district.close();
     g.district = null;
+    if (g.story._currentChapter()?.id !== 0) {
+      startBattle(false);
+      return;
+    }
     var chapter = STORY_CHAPTERS[0];
     g.ui.playCutscene(chapter.title,chapter.opening,() => startBattle(false));
   };
+  g.enterStoryBellmarch = function () { openBellmarch(createBellmarchScenario()); };
   g.playEditorScenario   = playEditorScenario;
   g.onBackToTitle        = onBackToTitle;
   g.saveProgress         = saveProgress;

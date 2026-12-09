@@ -116,13 +116,14 @@ function createBellmarchScenario() {
     for (var col = 13; col <= 17; col++) if (terrain[row][col] === 'grass') terrain[row][col] = 'stone_floor';
   }
   var shop = stampTownHouse(market,size,32,16,0,
-    (r,c) => ['grass','stone_floor','cobblestone_road'].includes(terrain[r]?.[c]));
+    (r,c) => ['grass','stone_floor','cobblestone_road'].includes(terrain[r]?.[c]),{closedDoors:true});
   if (shop) {
     market.features.filter(feature => feature.buildingId === shop.id && feature.row === 32 && feature.direction === 0)
       .forEach(feature => {
         if (feature.kind !== 'wall') return;
         feature.kind = 'window';
         feature.hp = 2;
+        feature.shuttered = false;
       });
     market.furnishings.push({asset:'oak-sideboard',row:33,col:15,yMm:-12},
       {asset:'hall-tapestry',row:33,col:16,yMm:-19,heightMm:13});
@@ -247,6 +248,7 @@ function buildBellmarchGrid(scenario, state, include) {
     if (state.collapsed[floor.id || bellmarchKey(floor.row,floor.col)]) floor.roofCollapsed = true;
   });
   market.loot = market.loot.filter(item => !state.loot[item.id]);
+  market.loot.forEach(item => { if (state.openedChests?.[item.id]) item.locked = false; });
   market.losses = {...state.losses};
   attachMarketTerrain(grid, market);
   return grid;
@@ -259,7 +261,7 @@ function bellmarchAudienceOpen(scenario, state) {
 
 function createBellmarchState(scenario, saved = {}) {
   var state = { version:1, id:scenario.district.id, minute:540,
-    party:bellmarchCopy(scenario.district.entry), npcs:{}, features:{}, loot:{}, collapsed:{},
+    party:bellmarchCopy(scenario.district.entry), npcs:{}, features:{}, loot:{}, openedChests:{}, collapsed:{},
     losses:{}, node:scenario.district.quest.start, flags:{}, cleared:{} };
   Object.assign(state, bellmarchCopy(saved));
   if (!scenario.district.quest.nodes.some(node => node.id === state.node)) state.node = scenario.district.quest.start;
@@ -307,9 +309,14 @@ function mergeBellmarchBattle(state, grid, members, civilians) {
   grid.market.features.forEach(feature => {
     var update = {hp:feature.hp};
     if (feature.id !== 'bellmarch-audience-gate' && feature.locked !== undefined) update.locked = feature.locked;
+    if (typeof feature.closed === 'boolean') update.closed = feature.closed;
+    if (typeof feature.shuttered === 'boolean') update.shuttered = feature.shuttered;
     state.features[feature.id] = update;
   });
-  grid.market.loot.forEach(item => { if (item.taken) state.loot[item.id] = true; });
+  grid.market.loot.forEach(item => {
+    if (item.taken) state.loot[item.id] = true;
+    else if (item.chest && !item.locked) (state.openedChests ||= {})[item.id] = true;
+  });
   [...grid.market.floors,...grid.market.buildings].forEach(floor => {
     if (floor.roofCollapsed) state.collapsed[floor.id || bellmarchKey(floor.row,floor.col)] = true;
   });

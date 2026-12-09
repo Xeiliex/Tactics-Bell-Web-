@@ -1,3 +1,16 @@
+function setDialoguePortrait(screen,id) {
+  var image = screen?.querySelector('[data-npc-portrait]');
+  if (!image) return;
+  var frame = image.parentElement;
+  frame.classList.add('hidden');
+  image.onload = image.onerror = null;
+  image.removeAttribute('src');
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id || '')) return;
+  image.onload = () => frame.classList.remove('hidden');
+  image.onerror = () => frame.classList.add('hidden');
+  image.src = 'portraits/'+id+'.png';
+}
+
 /* jshint esversion: 6 */
 'use strict';
 
@@ -17,10 +30,22 @@ function buySupply(game, unit, item) {
   return true;
 }
 
-function transferSupply(from, to, item) {
+function transferSupply(from, to, item, loot) {
+  if (item === 'stillbell' || loot?.isBound(item)) return false;
   var index = from.indexOf(item);
   if (index < 0 || from === to) return false;
   to.push(from.splice(index, 1)[0]);
+  return true;
+}
+
+function sellSupply(game,unit,item) {
+  if (![game.player].concat(game.allies).includes(unit) || !game.loot) return false;
+  const sale = game.loot.sellItem(game.gold,unit.inventory,item);
+  if (!sale.ok) return false;
+  game.gold = sale.gold;
+  if (Object.hasOwn(LUNA_STOCK,item)) {
+    (game.supplyStock ||= {})[item] = (game.supplyStock[item] ?? LUNA_STOCK[item].quantity) + 1;
+  }
   return true;
 }
 
@@ -38,6 +63,7 @@ function showSupplyShop(game, onClose) {
   screen.querySelector('[data-npc-name]').textContent = merchant.name;
   screen.querySelector('[data-npc-title]').textContent = merchant.title;
   description.style.opacity = '1';
+  setDialoguePortrait(screen,'merchant-luna');
   game.ui.showScreen('screen-npc-dialogue');
 
   function button(label, action, disabled = false) {
@@ -58,11 +84,14 @@ function showSupplyShop(game, onClose) {
       button('Buy ' + worldItemName(item) + ' · ' + offer.price + ' gold · ' + stock + ' left',
         () => { buySupply(game, unit, item); render(); }, stock < 1 || game.gold < offer.price);
     });
-    for (var item of new Set(unit.inventory)) {
-      button('Stash ' + worldItemName(item), () => { transferSupply(unit.inventory, game.stash, item); render(); });
+    for (const item of new Set(unit.inventory)) {
+      const name = game.loot?.getItem(item)?.name || worldItemName(item);
+      if (!game.loot?.isBound(item)) button('Stash ' + name, () => { transferSupply(unit.inventory, game.stash, item,game.loot); render(); });
+      if (game.loot?.canSell(item)) button('Sell ' + name + ' · ' + game.loot.getItem(item).sellPrice + ' gold',
+        () => { sellSupply(game,unit,item); render(); });
     }
-    for (var item of new Set(game.stash)) {
-      button('Withdraw ' + worldItemName(item), () => { transferSupply(game.stash, unit.inventory, item); render(); });
+    for (const item of new Set(game.stash)) {
+      button('Withdraw ' + worldItemName(item), () => { transferSupply(game.stash, unit.inventory, item,game.loot); render(); });
     }
     button('Leave shop', onClose);
   }
@@ -108,6 +137,7 @@ function showNPCDialogue(gameUI, npcManager, npcId, onComplete) {
     return;
   }
 
+  setDialoguePortrait(dialogueScreen,npcId);
   // Show screen
   gameUI.showScreen('screen-npc-dialogue');
 

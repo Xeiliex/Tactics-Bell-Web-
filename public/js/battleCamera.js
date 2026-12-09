@@ -106,7 +106,43 @@ BattleCameraRig.prototype.follow = function (unit) {
   this.modeControl.value = unit ? String(unit.id) : '';
 };
 
+
+BattleCameraRig.prototype.shake = function (intensity, durationMs) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !this.camera.targetScreenOffset) return;
+  if (this.tremor && this.tremor.intensity > intensity) return;
+  this.tremor = {intensity, durationMs, elapsed:0};
+};
+
+BattleCameraRig.prototype.updateShake = function (deltaMs) {
+  var tremor = this.tremor;
+  if (!tremor) return;
+  var offset = this.camera.targetScreenOffset;
+  tremor.elapsed = Math.min(tremor.durationMs,tremor.elapsed+deltaMs);
+  var decay = (1 - tremor.elapsed/tremor.durationMs)**2;
+  offset.set(Math.sin(tremor.elapsed*.103)*tremor.intensity*decay,
+    Math.sin(tremor.elapsed*.149)*tremor.intensity*decay*.65);
+  if (decay === 0) this.tremor = null;
+};
+
+BattleCameraRig.prototype.focusForMenu = function (unit) {
+  if (!unit || this.size == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  this.endAction();
+  var camera = this.camera;
+  var target = this.scene.gridToWorld(unit.gridRow,unit.gridCol);
+  target.y += .39*this.pitch;
+  var menuShot = {
+    previous:{target:camera.target.clone(),beta:camera.beta,radius:camera.radius},
+    target, radius:2.85*this.pitch, beta:1.18, until:Infinity, roofs:[],
+    radiusLimit:camera.lowerRadiusLimit
+  };
+  camera.lowerRadiusLimit = menuShot.radius;
+  this.action = menuShot;
+  this.clearInertia();
+  return () => { if (this.action === menuShot) this.endAction(); };
+};
+
 BattleCameraRig.prototype.update = function (deltaMs) {
+  this.updateShake(deltaMs);
   var camera = this.camera;
   var maxHeight = this.pitch;
   if (this.action && this.action.until <= performance.now()) this.endAction();
@@ -182,6 +218,7 @@ BattleCameraRig.prototype.endAction = function () {
   this.camera.target.copyFrom(shot.previous.target);
   this.camera.beta = shot.previous.beta;
   this.camera.radius = shot.previous.radius;
+  if (shot.radiusLimit !== undefined) this.camera.lowerRadiusLimit = shot.radiusLimit;
   shot.roofs.forEach(function (roof) { if (!roof.isDisposed()) roof.setEnabled(true); });
   this.clearInertia();
   this.skipControl.hidden = true;

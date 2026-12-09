@@ -4,6 +4,9 @@
 // ═══════════════════════════════════════
 //  TERRAIN TYPES
 // ═══════════════════════════════════════
+var WINDOW_PROJECTILES = {standard:{label:'Standard arrow',shatterChance:30},heavy:{label:'Heavy arrow',shatterChance:65}};
+var BOW_CLASSES = ['archer','ranger'];
+
 var TERRAIN = {
   VOID: { name: 'Void', passable: false, defBonus: 0, resBonus: 0, r: 0.12, g: 0.14, b: 0.18 },
   STONE_FLOOR: { name: 'Stone Floor', passable: true, defBonus: 0, resBonus: 0, r: 0.29, g: 0.29, b: 0.32 },
