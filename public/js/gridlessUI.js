@@ -404,7 +404,10 @@ var GridlessUI = (function () {
       if (!act || act.id !== p.id) { return; }
       if (meta.kind === 'unit' && meta.unitId === IDS.tomas) { escortTomas(); return; }
       if (meta.kind === 'unit' && G.unitById(S, meta.unitId).side === 'enemy') { attack(meta.unitId); return; }
-      if (meta.kind === 'unit') { return; }
+      if (meta.kind === 'unit') {
+        if (meta.unitId === p.id) { showCombatWheel(false); }
+        return;
+      }
       if (meta.kind === 'passage') { travelPassage(S.world.passages[meta.passageId]); return; }
       var ground = pointOf(r);
       var to = Nav.nearestFreePoint(S, ground.areaId, ground.x, ground.y, p.radius, { ignoreUnitIds: [p.id] });
@@ -491,6 +494,31 @@ var GridlessUI = (function () {
   }
 
   // ── combat actions ───────────────────────────────────────────────────────
+  function closeCombatWheel() {
+    el('gridless-context-wheel').classList.add('hidden');
+  }
+
+  function showCombatWheel(skills) {
+    if (!running || !S || S.state.mode !== 'combat' || storyOpen || busy()) { return; }
+    var p = player();
+    if (G.Scheduler.activeUnit(S) !== p || !viz[p.id]) { return; }
+    var actions = skills ? p.skills.map(function (skill) {
+      return { label: skill.name, run: function () {
+        el('gridless-skill').value = skill.id;
+        log('Choose an enemy for ' + skill.name + '.');
+      } };
+    }) : [
+      { label: 'Move', disabled: p.turn.move <= 0, run: function () { log('Choose a destination.'); } },
+      { label: 'Attack', disabled: p.turn.acted, run: function () { log('Choose an enemy to attack.'); } },
+      { label: 'Skills', disabled: p.turn.acted || !p.skills.length, run: function () { showCombatWheel(true); } },
+      { label: 'End Turn', run: endTurn }
+    ];
+    if (!skills && S.state.alderbrook?.tomasOutcome === 'at-risk') {
+      actions.splice(actions.length - 1, 0, { label: 'Escort Tomas', disabled: p.turn.acted, run: escortTomas });
+    }
+    renderContextWheel('gridless-context-wheel', scene, viz[p.id].body, actions, skills, closeCombatWheel);
+  }
+
   function selectedSkillFor(u) {
     var sel = el('gridless-skill');
     var id = sel && sel.value;
@@ -813,9 +841,11 @@ var GridlessUI = (function () {
       .map(function (u) { return u.name + ' ' + u.hp + '/' + u.maxHp + (u.state === 'safe' ? ' (safe)' : u.state === 'stalled' ? ' (stalled)' : u.state === 'dead' ? ' (down)' : ''); }).join(' · ');
     setText('gridless-units', units);
     var myTurn = !!act && act.id === p.id && !storyOpen && !busy();
+    if (!myTurn) { closeCombatWheel(); }
     updateRoofJumpControls(myTurn);
     updateDistrictHud();
     el('gridless-combat-actions').hidden = mode !== 'combat';
+    el('gridless-actions-wheel').disabled = !myTurn;
     el('gridless-attack').disabled = !myTurn || act.turn.acted;
     el('gridless-escort').hidden = battle?.tomasOutcome !== 'at-risk';
     el('gridless-escort').disabled = !myTurn || act.turn.acted;
@@ -857,6 +887,7 @@ var GridlessUI = (function () {
   }
 
   function adopt(session) {
+    closeCombatWheel();
     S = session;
     storyQueue = []; storyOpen = false; districtDialogue = null; pendingInteract = false; aimingBreach = false; aiTimer = 0.5;
     closeTrade();
@@ -908,6 +939,7 @@ var GridlessUI = (function () {
   }
 
   function exit() {
+    closeCombatWheel();
     if (running) { engine.stopRenderLoop(frame); running = false; }
     if (typeof game !== 'undefined' && game.ui) { game.ui.showScreen('screen-title'); }
     refreshResume();
@@ -979,6 +1011,21 @@ var GridlessUI = (function () {
     on('gridless-escort', escortTomas);
     on('gridless-breach', function () { if (S?.scenarioId === IDS.marketRoad) { aimingBreach = !aimingBreach; } });
     on('gridless-end', endTurn);
+    on('gridless-actions-wheel', function () { showCombatWheel(false); });
+    on('gridless-context-wheel-close', closeCombatWheel);
+    on('gridless-context-wheel-back', function () { showCombatWheel(false); });
+    el('screen-gridless').addEventListener('pointerdown', function (event) {
+      if (!el('gridless-context-wheel').contains(event.target)) { closeCombatWheel(); }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (!running) { return; }
+      if (event.key === 'Escape') { closeCombatWheel(); }
+      if (event.code === 'Space' && !event.repeat && S?.state.mode === 'combat' &&
+          !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(event.target.tagName)) {
+        event.preventDefault();
+        showCombatWheel(false);
+      }
+    });
     on('gridless-engage', function () {
       if (!S || storyOpen) { return; }
       if (S.state.flags.alderbrookEntered && !S.state.alderbrook) { G.Director.startAlderbrook(S); }

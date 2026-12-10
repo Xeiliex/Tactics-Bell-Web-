@@ -782,8 +782,8 @@ var game = (function () {
     if (options.time !== undefined) lightMarketSquare(g.scene,options.time);
 
     // 8. Set up click handler
-    g.scene.setClickHandler(function (row, col) {
-      if (g.combat) g.combat.handleTileClick(row, col);
+    g.scene.setClickHandler(function (row, col, rightClick) {
+      if (g.combat) g.combat.handleTileClick(row, col, rightClick);
     });
 
     // 9. Init combat
@@ -1048,6 +1048,7 @@ var game = (function () {
         var tile = move.value === '' ? null : setup.grid.getTileAtPosition(...move.value.split(',').map(Number));
         if (!tile) return;
         g.combat.selectUnit(unit);
+        g.combat.beginMove(unit);
         g.combat.handleTileClick(tile.row, tile.col);
         move.hidden = true;
       };
@@ -1698,8 +1699,8 @@ var game = (function () {
     g.ui.showCollateral(g.grid.market, true);
     g.scene.renderUnits(allUnits);
     g.scene.setWeather(g.weather.id);
-    g.scene.setClickHandler(function (row, col) {
-      if (g.combat) g.combat.handleTileClick(row, col);
+    g.scene.setClickHandler(function (row, col, rightClick) {
+      if (g.combat) g.combat.handleTileClick(row, col, rightClick);
     });
 
     // ── Init combat ───────────────────────────────────────────────────────
