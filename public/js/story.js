@@ -353,6 +353,69 @@ StoryManager.prototype.onBattleVictory = function (expGained, loot) {
 };
 
 /**
+ * Prologue beats for the experimental gridless slice. The horror beat bridges
+ * a successful fight against the crawlers into the existing Stillbell scene.
+ * @param {'opening'|'niche'|'horror'|'bell'|'forest'} beat
+ */
+function prologueBeatLines(beat, playerName) {
+  var ch = STORY_CHAPTERS[0];
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  var slices = {
+    opening: ch.opening,
+    niche:   ch.closing.slice(0, 3),
+    horror:  [{ speaker: 'Narrator', text: 'The last crawler falls. Behind it, the same shadow that dropped from the gallery comes for {playerName}.' }],
+    bell:    ch.closing.slice(3, 5),
+    forest:  ch.closing.slice(5, 7)
+  };
+  var src = slices[beat] || [];
+  return src.map(function (l) {
+    return {
+      speaker: l.speaker.replace(/\{playerName\}/g, name),
+      text: l.text.replace(/\{playerName\}/g, name)
+    };
+  });
+}
+
+/** Reuse the existing Chapter 1 story in the gridless encounter. */
+function alderbrookStoryLines(beat, playerName) {
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  return STORY_CHAPTERS[1][beat].map(function (line) {
+    return {
+      speaker: line.speaker.replace(/\{playerName\}/g, function () { return name; }),
+      text: line.text.replace(/\{playerName\}/g, function () { return name; })
+    };
+  });
+}
+
+function alderbrookBattleLines(round, playerName) {
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  return STORY_CHAPTERS[1].battleEvents.filter(function (event) {
+    return event.trigger.type === 'turn' && event.trigger.turn === round;
+  }).flatMap(function (event) {
+    return event.lines.map(function (line) {
+      return { speaker: line.speaker, text: line.text.replace(/\{playerName\}/g, function () { return name; }) };
+    });
+  });
+}
+
+/** Existing prologue battleEvents for a round number (stateless). */
+function prologueBattleLines(turn, playerName) {
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  var out = [];
+  STORY_CHAPTERS[0].battleEvents.forEach(function (ev) {
+    if (ev.trigger.type === 'turn' && ev.trigger.turn === turn) {
+      ev.lines.forEach(function (l) {
+        out.push({
+          speaker: l.speaker.replace(/\{playerName\}/g, name),
+          text: l.text.replace(/\{playerName\}/g, name)
+        });
+      });
+    }
+  });
+  return out;
+}
+
+/**
  * Called at the start of each new combat round.
  * @param {number}      turnNumber  – current round number
  * @param {Character[]} enemies     – live enemy units
