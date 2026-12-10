@@ -1,159 +1,115 @@
-/* jshint esversion: 6 */
 'use strict';
 
-// ═══════════════════════════════════════
-//  LOOT, INVENTORY, WEIGHT BANDS & SHOP
-// ═══════════════════════════════════════
-
-function LootManager(catalog) {
-  this.catalog = catalog || { items: {}, lootTables: {}, loadBands: [] };
-}
-
-LootManager.prototype.getItem = function (itemId) {
-  return (this.catalog.items && this.catalog.items[itemId]) || null;
+var DEFAULT_LOOT_CATALOG = {
+  items: {
+    "raider-blade": {"name":"Raider blade","slot":"weapon_r","statMods":{"atk":2}},
+    "raider-armor": {"name":"Raider armor","slot":"armor","statMods":{"def":2,"spd":-1}},
+    'healing-potion': {id:'healing-potion', name:'Healing potion', weightKg:.25, buyPrice:6, sellPrice:3},
+    'lockpick-kit': {id:'lockpick-kit', name:'Lockpick kit', weightKg:.5, buyPrice:10, sellPrice:5},
+    stillbell: {id:'stillbell', name:'Stillbell', weightKg:1, bound:true},
+    'bram-dice-chit': {id:'bram-dice-chit', name:'Bram’s dice chit', weightKg:.05, unsellable:true},
+    'kess-ring': {id:'kess-ring', name:'Kess’s ring', weightKg:.05, unsellable:true},
+    'dorn-harness-plate': {id:'dorn-harness-plate', name:'Dorn’s harness plate', weightKg:.4, unsellable:true},
+    'key:keep-screen': {id:'key:keep-screen',name:'Keep gate key',weightKg:.1,unsellable:true},
+    'key:cave-gate': {id:'key:cave-gate',name:'Cave gate key',weightKg:.1,unsellable:true}
+  },
+  lootTables: {
+    "enemy_valen_raider": {"gold":{"min":2,"max":5},"rolls":1,"pool":[{"itemId":"raider-blade","weight":1},{"itemId":"raider-armor","weight":1},{"weight":2}]},
+    chest_market_supply: {gold:{min:10,max:25},guaranteed:[{itemId:'healing-potion'}],
+      rolls:1,pool:[{itemId:'lockpick-kit',weight:1},{weight:3}]},
+    ruin_fallen_crew: {gold:{min:25,max:25},
+      guaranteed:[{itemId:'bram-dice-chit'},{itemId:'kess-ring'},{itemId:'dorn-harness-plate'}]}
+  },
+  loadBands: [
+    {id:'light',maxKg:12,movePenalty:0,noiseBonus:0,iceBreakRisk:false},
+    {id:'medium',maxKg:25,movePenalty:0,noiseBonus:1,iceBreakRisk:false},
+    {id:'heavy',maxKg:null,movePenalty:1,noiseBonus:2,iceBreakRisk:true}
+  ]
 };
 
-/**
- * Deterministic loot roll.
- * @param {string} tableId
- * @param {function} [rng] - returns [0, 1); pass seeded RNG for replay/Godot parity
- */
-LootManager.prototype.rollLootTable = function (tableId, rng) {
-  var table = this.catalog.lootTables && this.catalog.lootTables[tableId];
-  if (!table) { return { gold: 0, items: [] }; }
+function LootManager(catalog) {
+  this.catalog = DEFAULT_LOOT_CATALOG;
+  if (catalog) this.loadCatalog(catalog);
+}
 
-  var rand = (typeof rng === 'function') ? rng : Math.random;
-  var minG = (table.gold && table.gold.min) || 0;
-  var maxG = (table.gold && table.gold.max) || minG;
-  var gold = minG + Math.floor(rand() * (maxG - minG + 1));
+LootManager.prototype.loadCatalog = function (catalog) {
+  if (!catalog || !catalog.items || !Array.isArray(catalog.loadBands)) return false;
+  this.catalog = catalog;
+  return true;
+};
 
-  var dropped = [];
-  (table.guaranteed || []).forEach(function (entry) {
-    dropped.push({ itemId: entry.itemId, qty: entry.qty || 1 });
-  });
+LootManager.prototype.getItem = function (id) {
+  return Object.hasOwn(this.catalog.items,id) ? this.catalog.items[id] : null;
+};
 
-  var pool = table.pool || [];
-  var totalWeight = pool.reduce(function (acc, p) { return acc + (p.weight || 0); }, 0);
-  var numRolls = table.rolls || 0;
+LootManager.prototype.isBound = function (id) {
+  return this.getItem(id)?.bound === true || DEFAULT_LOOT_CATALOG.items[id]?.bound === true;
+};
 
-  for (var i = 0; i < numRolls && totalWeight > 0; i++) {
-    var pick = rand() * totalWeight;
-    var cursor = 0;
-    for (var j = 0; j < pool.length; j++) {
-      cursor += pool[j].weight || 0;
-      if (pick <= cursor) {
-        if (pool[j].itemId) {
-          dropped.push({ itemId: pool[j].itemId, qty: pool[j].qty || 1 });
-        }
+LootManager.prototype.canSell = function (id) {
+  const item = this.getItem(id);
+  return !!item && !item.unsellable && !this.isBound(id) && item.sellPrice > 0;
+};
+
+LootManager.prototype.addItem = function (inventory,id,quantity = 1) {
+  if (!this.getItem(id) || !Array.isArray(inventory) || !Number.isSafeInteger(quantity) || quantity < 1) return false;
+  for (let n = 0; n < quantity; n++) inventory.push(id);
+  return true;
+};
+
+LootManager.prototype.removeItem = function (inventory,id,quantity = 1) {
+  if (!Array.isArray(inventory) || this.isBound(id) || !Number.isSafeInteger(quantity) || quantity < 1 ||
+      inventory.filter(item => item === id).length < quantity) return false;
+  for (let n = 0; n < quantity; n++) inventory.splice(inventory.indexOf(id),1);
+  return true;
+};
+
+LootManager.prototype.transferItem = function (source,target,id,quantity = 1) {
+  if (source === target || !Array.isArray(target) || !this.getItem(id) || !this.removeItem(source,id,quantity)) return false;
+  return this.addItem(target,id,quantity);
+};
+
+LootManager.prototype.buyItem = function (gold,inventory,id,quantity = 1) {
+  const price = this.getItem(id)?.buyPrice;
+  const cost = price * quantity;
+  if (!(price > 0) || !Number.isSafeInteger(quantity) || quantity < 1 || !Number.isFinite(gold) ||
+      gold < cost || !this.addItem(inventory,id,quantity)) return {ok:false,gold};
+  return {ok:true,gold:gold - cost};
+};
+
+LootManager.prototype.sellItem = function (gold,inventory,id,quantity = 1) {
+  if (!this.canSell(id) || !Number.isFinite(gold) || !this.removeItem(inventory,id,quantity)) return {ok:false,gold};
+  return {ok:true,gold:gold + this.getItem(id).sellPrice * quantity};
+};
+
+LootManager.prototype.rollLootTable = function (id,rng = Math.random) {
+  const table = this.catalog.lootTables?.[id];
+  if (!table) return {gold:0,items:[]};
+  const min = table.gold?.min ?? 0;
+  const max = table.gold?.max ?? min;
+  const gold = min + Math.floor(rng() * (max - min + 1));
+  const items = [];
+  for (const entry of table.guaranteed || []) this.addItem(items,entry.itemId,entry.qty ?? 1);
+  const pool = table.pool || [];
+  const total = pool.reduce((sum,entry) => sum + entry.weight,0);
+  for (let count = 0; count < (table.rolls || 0) && total > 0; count++) {
+    let pick = rng() * total;
+    for (const entry of pool) {
+      pick -= entry.weight;
+      if (pick < 0) {
+        if (entry.itemId) this.addItem(items,entry.itemId,entry.qty ?? 1);
         break;
       }
     }
   }
-  return { gold: gold, items: dropped };
+  return {gold,items};
 };
 
-/** Add an item to an inventory array [{ itemId, qty }]. */
-LootManager.prototype.addItem = function (inventory, itemId, qty) {
-  var def = this.getItem(itemId);
-  if (!def || !inventory) { return false; }
-  qty = qty || 1;
-
-  if (def.stackable) {
-    for (var i = 0; i < inventory.length; i++) {
-      if (inventory[i].itemId === itemId) {
-        inventory[i].qty += qty;
-        return true;
-      }
-    }
-  }
-  for (var n = 0; n < (def.stackable ? 1 : qty); n++) {
-    inventory.push({ itemId: itemId, qty: def.stackable ? qty : 1 });
-  }
-  return true;
-};
-
-/** Remove an item (blocks removal of bound story items like the Stillbell). */
-LootManager.prototype.removeItem = function (inventory, itemId, qty, allowBound) {
-  var def = this.getItem(itemId);
-  if (!def || !inventory) { return false; }
-  if (def.bound && !allowBound) { return false; }
-  qty = qty || 1;
-
-  for (var i = 0; i < inventory.length; i++) {
-    if (inventory[i].itemId === itemId) {
-      if (inventory[i].qty > qty) {
-        inventory[i].qty -= qty;
-      } else {
-        inventory.splice(i, 1);
-      }
-      return true;
-    }
-  }
-  return false;
-};
-
-/** Transfer between character inventory and shared party stash. */
-LootManager.prototype.transferItem = function (fromInv, toInv, itemId, qty) {
-  if (!this.removeItem(fromInv, itemId, qty, false)) { return false; }
-  return this.addItem(toInv, itemId, qty);
-};
-
-/** Buy / Sell helpers for Luna's Wayfare Market. */
-LootManager.prototype.buyItem = function (partyGold, targetInv, itemId, qty) {
-  var def = this.getItem(itemId);
-  qty = qty || 1;
-  if (!def || !def.buyPrice) { return { ok: false, gold: partyGold, reason: 'not_for_sale' }; }
-  var cost = def.buyPrice * qty;
-  if (partyGold < cost) { return { ok: false, gold: partyGold, reason: 'insufficient_gold' }; }
-  this.addItem(targetInv, itemId, qty);
-  return { ok: true, gold: partyGold - cost };
-};
-
-LootManager.prototype.sellItem = function (partyGold, sourceInv, itemId, qty) {
-  var def = this.getItem(itemId);
-  qty = qty || 1;
-  if (!def || def.unsellable || def.bound) { return { ok: false, gold: partyGold, reason: 'unsellable' }; }
-  if (!this.removeItem(sourceInv, itemId, qty, false)) { return { ok: false, gold: partyGold, reason: 'not_owned' }; }
-  return { ok: true, gold: partyGold + ((def.sellPrice || 0) * qty) };
-};
-
-/**
- * Compute carried weight and Workstream 4 load band (movement, noise, weak ice).
- * @param {Array} inventory - [{ itemId, qty }]
- * @param {Object} equipped - { weapon_r: 'iron-arming-sword', armor: '...', ... }
- */
-LootManager.prototype.calculateLoad = function (inventory, equipped) {
-  var totalKg = 0;
-  var self = this;
-
-  (inventory || []).forEach(function (slot) {
-    var def = self.getItem(slot.itemId);
-    if (def) { totalKg += (def.weightKg || 0) * (slot.qty || 1); }
-  });
-
-  if (equipped) {
-    for (var slotKey in equipped) {
-      if (equipped.hasOwnProperty(slotKey) && equipped[slotKey]) {
-        var eqDef = self.getItem(equipped[slotKey]);
-        if (eqDef) { totalKg += (eqDef.weightKg || 0); }
-      }
-    }
-  }
-
-  var bands = this.catalog.loadBands || [];
-  var activeBand = bands[bands.length - 1] || { id: 'light', movePenalty: 0, noiseBonus: 0, iceBreakRisk: false };
-  for (var i = 0; i < bands.length; i++) {
-    if (totalKg <= bands[i].maxKg) {
-      activeBand = bands[i];
-      break;
-    }
-  }
-
-  return {
-    carriedKg: Math.round(totalKg * 100) / 100,
-    band: activeBand.id,
-    movePenalty: activeBand.movePenalty,
-    noiseBonus: activeBand.noiseBonus,
-    iceBreakRisk: activeBand.iceBreakRisk
-  };
+LootManager.prototype.calculateLoad = function (inventory,equipped) {
+  const weight = (inventory || []).concat(Object.values(equipped || {})).reduce((total,id) =>
+    total + (this.getItem(id)?.weightKg ?? 0),0);
+  const bands = this.catalog.loadBands;
+  const band = bands.find(entry => entry.maxKg === null || weight <= entry.maxKg) || bands.at(-1) || DEFAULT_LOOT_CATALOG.loadBands[0];
+  return {carriedKg:Math.round(weight * 100) / 100,band:band.id,movePenalty:band.movePenalty,
+    noiseBonus:band.noiseBonus,iceBreakRisk:band.iceBreakRisk};
 };

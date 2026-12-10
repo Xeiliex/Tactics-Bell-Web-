@@ -86,14 +86,15 @@ ObjectiveManager.prototype.fromJSON = function(data) {
   
   var self = this;
   data.forEach(function(objData) {
-    if (OBJECTIVE_TYPES[objData.typeId]) {
+    var objType = Object.values(OBJECTIVE_TYPES).find(function (type) { return type.id === objData.typeId; });
+    if (objType) {
       var objective = {
         id: objData.id,
         typeId: objData.typeId,
-        type: OBJECTIVE_TYPES[objData.typeId],
+        type: objType,
         condition: objData.condition,
         params: objData.params || {},
-        description: OBJECTIVE_TYPES[objData.typeId].description,
+        description: objType.description,
         completed: false
       };
       self.objectives.push(objective);

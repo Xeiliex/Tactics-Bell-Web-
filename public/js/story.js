@@ -222,15 +222,16 @@ StoryManager.prototype._getPlayerName = function () {
   if (this.game && this.game.player && this.game.player.name) {
     return this.game.player.name;
   }
-  return DEFAULT_PLAYER_NAME;
+  return this.game?.partyConfig?.[0]?.name || DEFAULT_PLAYER_NAME;
 };
 
 StoryManager.prototype._resolveLines = function (lines) {
   var name = this._getPlayerName();
   return (lines || []).map(function (line) {
     return {
-      speaker: String(line.speaker || '').replace(/\{playerName\}/g, name),
-      text:    String(line.text || '').replace(/\{playerName\}/g, name)
+      portraitId: line.portraitId || (line.speaker === '{playerName}' && name === DEFAULT_PLAYER_NAME ? 'alina' : undefined),
+      speaker: String(line.speaker || '').replace(/\{playerName\}/g, () => name),
+      text:    String(line.text || '').replace(/\{playerName\}/g, () => name)
     };
   });
 };
@@ -246,6 +247,35 @@ StoryManager.prototype._currentChapter = function () {
   return STORY_CHAPTERS[this._chapterIdx] || null;
 };
 
+StoryManager.prototype.saveState = function () { return {chapter:this._chapterIdx}; };
+StoryManager.prototype.loadState = function (saved) {
+  if (Number.isInteger(saved?.chapter) && STORY_CHAPTERS[saved.chapter]) this._chapterIdx = saved.chapter;
+};
+
+StoryManager.prototype.getChapterIndex = function () {
+  return this._chapterIdx;
+};
+
+StoryManager.prototype.getCurrentChapter = function () {
+  return this._currentChapter();
+};
+
+StoryManager.prototype.restoreChapter = function (chapterIdx) {
+  this._chapterIdx = Math.max(0, Math.min(STORY_CHAPTERS.length - 1, chapterIdx | 0));
+  this._battleEventsUsed = {};
+};
+
+StoryManager.prototype._resolveTomasOutcome = function () {
+  if (this._currentChapter()?.id !== 1) return false;
+  var tomas = this.game.combat?.units.find(function (unit) {
+    return unit.civilian?.id === 'survivor-tomas';
+  });
+  if (!tomas) return false;
+  if (tomas.isAlive()) this.game.npc.markNPCSaved('survivor-tomas');
+  else this.game.npc.markNPCDead('survivor-tomas', 'Alderbrook fire');
+  return true;
+};
+
 StoryManager.prototype._playOpeningCutscene = function () {
   var chapter = this._currentChapter();
   if (!chapter) { return; }
@@ -259,13 +289,20 @@ StoryManager.prototype._playOpeningCutscene = function () {
  * Called instead of the regular onVictory when story mode is active.
  * @param {number} expGained
  */
-StoryManager.prototype.onBattleVictory = function (expGained) {
+StoryManager.prototype.onBattleVictory = function (expGained, loot) {
   var self    = this;
   var game    = this.game;
   var chapter = this._currentChapter();
+  this._resolveTomasOutcome();
 
   var gains = game.distributeExp(expGained);
   game.awardBattleGold();
+  if (chapter?.id === 0 && game.loot && !game.player.inventory.includes('stillbell')) {
+    var salvage = game.loot.rollLootTable('ruin_fallen_crew');
+    game.loot.addItem(game.player.inventory,'stillbell');
+    game.player.inventory.push(...salvage.items);
+    game.gold += salvage.gold;
+  }
 
   var doLevelUp = function (callback) {
     if (gains) {
@@ -284,17 +321,32 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
   };
 
   doLevelUp(function () {
-    doClosingCutscene(function () {
+    game.ui.showVictoryScreen(game.stage, expGained, 0, function () {
+      doClosingCutscene(function () {
       var skipShop = !!(chapter && chapter.skipShopAfter);
       self._chapterIdx++;
       var nextChapter = STORY_CHAPTERS[self._chapterIdx];
 
+      if (self._chapterIdx === 3) {
+        self._battleEventsUsed = {};
+        game.bellmarchStakesKnown = true;
+        game.stage++;
+        game.enterStoryBellmarch();
+        game.saveProgress();
+        return;
+      }
       if (nextChapter) {
         self._battleEventsUsed = {};
         var launchNext = function () {
-          game.stage++;
+          game.stage = nextChapter.stageId;
+          game.saveProgress();
           game.ui.playCutscene(nextChapter.title, self._resolveLines(nextChapter.opening), function () {
-            game.startBattle(false);
+            if (nextChapter.id === 3 && game.enterStoryBellmarch) {
+              game.npc?.setFlag('bellmarchStakesKnown',true);
+              game.enterStoryBellmarch();
+            } else {
+              game.startBattle(false);
+            }
           });
         };
 
@@ -312,9 +364,73 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
           game.onBackToTitle();
         });
       }
-    });
+      });
+    }, null, game.onBackToTitle, null, loot);
   });
 };
+
+/**
+ * Prologue beats for the experimental gridless slice. The horror beat bridges
+ * a successful fight against the crawlers into the existing Stillbell scene.
+ * @param {'opening'|'niche'|'horror'|'bell'|'forest'} beat
+ */
+function prologueBeatLines(beat, playerName) {
+  var ch = STORY_CHAPTERS[0];
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  var slices = {
+    opening: ch.opening,
+    niche:   ch.closing.slice(0, 3),
+    horror:  [{ speaker: 'Narrator', text: 'The last crawler falls. Behind it, the same shadow that dropped from the gallery comes for {playerName}.' }],
+    bell:    ch.closing.slice(3, 5),
+    forest:  ch.closing.slice(5, 7)
+  };
+  var src = slices[beat] || [];
+  return src.map(function (l) {
+    return {
+      speaker: l.speaker.replace(/\{playerName\}/g, name),
+      text: l.text.replace(/\{playerName\}/g, name)
+    };
+  });
+}
+
+/** Reuse the existing Chapter 1 story in the gridless encounter. */
+function alderbrookStoryLines(beat, playerName) {
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  return STORY_CHAPTERS[1][beat].map(function (line) {
+    return {
+      speaker: line.speaker.replace(/\{playerName\}/g, function () { return name; }),
+      text: line.text.replace(/\{playerName\}/g, function () { return name; })
+    };
+  });
+}
+
+function alderbrookBattleLines(round, playerName) {
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  return STORY_CHAPTERS[1].battleEvents.filter(function (event) {
+    return event.trigger.type === 'turn' && event.trigger.turn === round;
+  }).flatMap(function (event) {
+    return event.lines.map(function (line) {
+      return { speaker: line.speaker, text: line.text.replace(/\{playerName\}/g, function () { return name; }) };
+    });
+  });
+}
+
+/** Existing prologue battleEvents for a round number (stateless). */
+function prologueBattleLines(turn, playerName) {
+  var name = playerName || DEFAULT_PLAYER_NAME;
+  var out = [];
+  STORY_CHAPTERS[0].battleEvents.forEach(function (ev) {
+    if (ev.trigger.type === 'turn' && ev.trigger.turn === turn) {
+      ev.lines.forEach(function (l) {
+        out.push({
+          speaker: l.speaker.replace(/\{playerName\}/g, name),
+          text: l.text.replace(/\{playerName\}/g, name)
+        });
+      });
+    }
+  });
+  return out;
+}
 
 /**
  * Called at the start of each new combat round.

@@ -5,9 +5,11 @@ const root = path.resolve(__dirname, '..');
 const source = ['data', 'grid', 'marketTerrain', 'editorBattle', 'combat'].map(file =>
   fs.readFileSync(path.join(root, 'public/js', file + '.js'), 'utf8')).join('\n');
 const catalog = vm.runInNewContext(source + `
-  ({ classes:Object.fromEntries(Object.entries(CLASSES).map(([id, entry]) => [id, {
+  ({ windowProjectiles:WINDOW_PROJECTILES, bowClasses:BOW_CLASSES,
+  classes:Object.fromEntries(Object.entries(CLASSES).map(([id, entry]) => [id, {
     base:entry.baseStats, growth:entry.statGrowth, moveRange:entry.moveRange, attackRange:entry.attackRange,
-    skills:entry.skills.map(skill => ({...skill}))
+    skills:entry.skills.map(skill => ({...skill})),
+    ...(entry.lockpickBonus ? {lockpickBonus:entry.lockpickBonus} : {})
   }])), races:Object.fromEntries(Object.entries(RACES).map(([id, entry]) => [id,entry.statBonuses])),
   backgrounds:Object.fromEntries(Object.entries(BACKGROUNDS).map(([id,entry]) => [id,entry.statBonuses])),
   weather:Object.fromEntries(Object.entries(WEATHER_TYPES).map(([id,entry]) => [id,{
@@ -47,7 +49,24 @@ const attacks = vm.runInNewContext(source + `
 `);
 fs.writeFileSync(path.join(root,'public/street-lab/combat-parity.json'), JSON.stringify(attacks,null,2) + '\n');
 const keep = vm.runInNewContext(source + `createEditorTemplate(createRoyalKeepGrid(),'Royal Keep')`);
+keep.units[0].inventory = ['lockpick-kit'];
+keep.market.loot.push({
+  id: 'keep-supply-chest', row: 11, col: 6, name: 'Supply chest',
+  item: 'healing-potion', chest: true, locked: true, lockDC: 12
+});
 fs.writeFileSync(path.join(root,'public/street-lab/royal-keep.json'), JSON.stringify(keep,null,2) + '\n');
+const cottage = vm.runInNewContext(source + `createEditorTemplate(createCottageGrid(),'Two-room Cottage')`);
+cottage.units[0].classId = 'archer';
+fs.writeFileSync(path.join(root,'public/street-lab/cottage.json'), JSON.stringify(cottage,null,2) + '\n');
+const seededTown = vm.runInNewContext(source + `createEditorTemplate(createSeededTown(24),'Seeded Town · 24')`);
+seededTown.units[0].classId = 'archer';
+fs.writeFileSync(path.join(root,'public/street-lab/seeded-town.json'), JSON.stringify(seededTown) + '\n');
+const upperTown = vm.runInNewContext(source + `createEditorTemplate(createSeededTown(24,undefined,{upperFloor:true}),'Seeded Town · Upper Floor')`);
+upperTown.units[0].classId = 'archer';
+fs.writeFileSync(path.join(root,'public/street-lab/seeded-town-upper.json'), JSON.stringify(upperTown) + '\n');
+const windowDrill = vm.runInNewContext(source + `createEditorTemplate(createWindowDrillGrid(),'Window Drill')`);
+windowDrill.units[0].classId = 'archer';
+fs.writeFileSync(path.join(root,'public/street-lab/window-drill.json'), JSON.stringify(windowDrill) + '\n');
 const fixture = vm.runInNewContext(source + `
   const grid = new Grid(8);
   grid.tiles = Array.from({length:8}, (_, row) =>
@@ -84,6 +103,7 @@ const partyStage = {
     { id:'second-raider', name:'Second raider', team:2, classId:'warrior', race:'human', row:4, col:1 }]
 };
 fs.writeFileSync(path.join(root,'public/street-lab/market-patrol.json'), JSON.stringify(partyStage,null,2) + '\n');
+if (process.argv.includes('--game-data-only')) process.exit(0);
 const wallHp = fixture.outcome.changes.find(change => change.id === fixture.wallId).hp;
 const board = `// Generated from the Bellmarch Street Lab encounter. Print components separately.
 use <KitAssets.scad>

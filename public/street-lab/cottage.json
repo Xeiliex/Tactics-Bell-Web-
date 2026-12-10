@@ -1,0 +1,755 @@
+{
+  "name": "Two-room Cottage",
+  "width": 12,
+  "height": 12,
+  "units": [
+    {
+      "id": "template-unit-0",
+      "row": 3,
+      "col": 5,
+      "team": 1,
+      "classId": "archer",
+      "race": "human",
+      "gender": "male"
+    },
+    {
+      "id": "template-unit-1",
+      "row": 8,
+      "col": 7,
+      "team": 2,
+      "classId": "warrior",
+      "race": "human",
+      "gender": "male"
+    }
+  ],
+  "terrain": [
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road",
+      "cobblestone_road"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "stone_floor",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ],
+    [
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ]
+  ],
+  "market": {
+    "roads": [
+      {
+        "row": 3,
+        "col": 0,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 1,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 2,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 3,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 4,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 5,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 6,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 7,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 8,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 9,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 10,
+        "layout": "straight",
+        "rotation": 1
+      },
+      {
+        "row": 3,
+        "col": 11,
+        "layout": "straight",
+        "rotation": 1
+      }
+    ],
+    "floors": [
+      {
+        "row": 4,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 4,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 4,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false,
+        "doorDirection": 0
+      },
+      {
+        "row": 4,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      },
+      {
+        "row": 4,
+        "col": 3,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      },
+      {
+        "row": 5,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 5,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": true
+      },
+      {
+        "row": 5,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 5,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": true
+      },
+      {
+        "row": 5,
+        "col": 3,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      },
+      {
+        "row": 6,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 6,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 6,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 6,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      },
+      {
+        "row": 6,
+        "col": 3,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      },
+      {
+        "row": 7,
+        "col": 7,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 7,
+        "col": 6,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 7,
+        "col": 5,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Hall",
+        "furnished": false
+      },
+      {
+        "row": 7,
+        "col": 4,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      },
+      {
+        "row": 7,
+        "col": 3,
+        "roof": false,
+        "buildingId": "house-4-5",
+        "room": "Side room",
+        "furnished": false
+      }
+    ],
+    "features": [
+      {
+        "id": "house-4-5-4-7-0",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 7,
+        "direction": 0,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-4-7-1",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 7,
+        "direction": 1,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-4-6-0",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 6,
+        "direction": 0,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-4-5-0",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 5,
+        "direction": 0,
+        "kind": "door",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "closed": true,
+        "name": "Front door",
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-4-5-3",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 5,
+        "direction": 3,
+        "kind": "door",
+        "material": "masonry",
+        "hp": 1,
+        "marked": false,
+        "closed": true,
+        "name": "Interior door",
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-4-4-0",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 4,
+        "direction": 0,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-4-3-0",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 3,
+        "direction": 0,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-4-3-3",
+        "buildingId": "house-4-5",
+        "row": 4,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-5-7-1",
+        "buildingId": "house-4-5",
+        "row": 5,
+        "col": 7,
+        "direction": 1,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-5-5-3",
+        "buildingId": "house-4-5",
+        "row": 5,
+        "col": 5,
+        "direction": 3,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": false,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-5-3-3",
+        "buildingId": "house-4-5",
+        "row": 5,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-6-7-1",
+        "buildingId": "house-4-5",
+        "row": 6,
+        "col": 7,
+        "direction": 1,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-6-5-3",
+        "buildingId": "house-4-5",
+        "row": 6,
+        "col": 5,
+        "direction": 3,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": false,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-6-3-3",
+        "buildingId": "house-4-5",
+        "row": 6,
+        "col": 3,
+        "direction": 3,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": true,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-7-7-1",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 7,
+        "direction": 1,
+        "kind": "window",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "shuttered": false,
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-7-7-2",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 7,
+        "direction": 2,
+        "kind": "window",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "shuttered": false,
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-7-6-2",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 6,
+        "direction": 2,
+        "kind": "window",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "shuttered": false,
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-7-5-2",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 5,
+        "direction": 2,
+        "kind": "door",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "closed": true,
+        "name": "Rear door",
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-7-5-3",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 5,
+        "direction": 3,
+        "kind": "wall",
+        "material": "masonry",
+        "hp": 2,
+        "marked": false,
+        "maxHp": 2
+      },
+      {
+        "id": "house-4-5-7-4-2",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 4,
+        "direction": 2,
+        "kind": "window",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "shuttered": false,
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-7-3-2",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 3,
+        "direction": 2,
+        "kind": "window",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "shuttered": false,
+        "maxHp": 1
+      },
+      {
+        "id": "house-4-5-7-3-3",
+        "buildingId": "house-4-5",
+        "row": 7,
+        "col": 3,
+        "direction": 3,
+        "kind": "window",
+        "material": "masonry",
+        "hp": 1,
+        "marked": true,
+        "shuttered": false,
+        "maxHp": 1
+      }
+    ],
+    "buildings": [
+      {
+        "id": "house-4-5",
+        "typeId": "two-room-cottage",
+        "row": 5.5,
+        "col": 5,
+        "direction": 0,
+        "entrance": {
+          "row": 4,
+          "col": 5,
+          "direction": 0
+        },
+        "width": 5,
+        "depth": 4,
+        "cutaway": true
+      }
+    ],
+    "furnishings": [
+      {
+        "asset": "oak-sideboard",
+        "row": 5,
+        "col": 4,
+        "yMm": 14
+      }
+    ],
+    "loot": [
+      {
+        "id": "house-4-5-chest",
+        "name": "Supply chest",
+        "row": 6,
+        "col": 4,
+        "item": "healing-potion",
+        "chest": true,
+        "locked": true,
+        "lockDC": 12,
+        "buildingId": "house-4-5"
+      }
+    ],
+    "losses": {}
+  },
+  "props": [],
+  "objectives": [],
+  "aiConfigs": {},
+  "campaign": null
+}

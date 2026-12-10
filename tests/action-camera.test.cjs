@@ -72,3 +72,32 @@ test('Action Cam frames scatter, skips independently of combat, and restores the
   `, { BABYLON, assert, document: {}, window: { matchMedia: () => ({ matches: false }) },
     localStorage: { getItem: () => null, setItem() {} }, performance: { now: () => 0 } });
 });
+
+test('menu framing restores the free view and impact shake does not move the focus', () => {
+  vm.runInNewContext(source + `
+    const scene = new GameScene();
+    scene._gridSize = 10;
+    scene.engine = { getRenderingCanvas: () => ({addEventListener() {}}) };
+    const target = new BABYLON.Vector3(1,0,-1);
+    const offset = new BABYLON.Vector2(0,0);
+    const camera = { target, targetScreenOffset:offset, radius:12, beta:.90, lowerRadiusLimit:3 };
+    const rig = new BattleCameraRig(scene,camera);
+    Object.assign(rig,{size:10,pitch:1});
+    const restore = rig.focusForMenu({gridRow:4,gridCol:4});
+    assert.equal(rig.action.radius,2.85);
+    assert.equal(rig.action.beta,1.18);
+    rig.update(100);
+    restore();
+    assert.equal(camera.radius,12);
+    assert.equal(camera.beta,.90);
+    assert.equal(camera.lowerRadiusLimit,3);
+    rig.shake(.16,200);
+    rig.update(55);
+    assert.ok(offset.length() > 0);
+    assert.equal(target.asArray().join(','),'1,0,-1');
+    rig.update(145);
+    assert.equal(offset.length(),0);
+  `, {BABYLON, assert, document:{getElementById:() => ({setAttribute() {}})},
+    window:{matchMedia:() => ({matches:false})}, localStorage:{getItem:() => null},
+    performance:{now:() => 0}});
+});

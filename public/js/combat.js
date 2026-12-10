@@ -72,7 +72,42 @@ function Combat(grid, units, scene, ui, onVictory, onDefeat, weather) {
   // Callback fired whenever this client takes an action, so game.js can relay it
   // to the opponent.  Signature: fn(actionObject).
   this.onActionTaken = null;
+  this._stillbellTriggered = false;
 }
+
+function playStillbellChime() {
+  var AudioContextType = typeof AudioContext !== 'undefined' ? AudioContext :
+    (typeof webkitAudioContext !== 'undefined' ? webkitAudioContext : null);
+  if (!AudioContextType) return false;
+  try {
+    var audio = new AudioContextType();
+    if (audio.state === 'suspended') audio.resume().catch(function () {});
+    [55, 82.4, 110].forEach(function (frequency, index) {
+      var start = audio.currentTime + 0.025;
+      var tone = audio.createOscillator();
+      var gain = audio.createGain();
+      tone.type = 'sine';
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.055 / (index + 1), start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 2.2);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + 2.2);
+    });
+    setTimeout(function () { audio.close().catch(function () {}); }, 2400);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+Combat.prototype._tryTriggerStillbell = function (unit) {
+  if (this._stillbellTriggered || !unit?.isPlayer || unit.hpRatio() > 0.25) return false;
+  this._stillbellTriggered = true;
+  playStillbellChime();
+  this.ui.showMessage('A deep bronze note rolls from the Stillbell.');
+  return true;
+};
 
 var WEAPON_SCHOOL = {
   PHYSICAL: 'physical',
@@ -156,6 +191,7 @@ Combat.prototype.start = function () {
   this.buildTurnOrder();
   this.evacuateCivilians();
   this.state = COMBAT_STATE.PLAYER_SELECT;
+  if (this.onNewRound) { this.onNewRound(1); }
   this.advanceToCurrentUnit();
 };
 
@@ -170,6 +206,7 @@ Combat.prototype.advanceToCurrentUnit = function () {
   if (standingTile && standingTile.fire && unit.isAlive()) {
     statusMsgs.push(unit.name + ' took ' + unit.takeDamage(3) + ' damage from the fire.');
   }
+  this._tryTriggerStillbell(unit);
   statusMsgs.forEach(function (msg) { self.ui.showMessage(msg); });
   this._refreshTurnOrder();
   var local = this.localPlayerIndices === null ? !unit.isEnemy && !unit.isAlly :
@@ -263,7 +300,8 @@ Combat.prototype.nextUnit = function () {
   this.ui.hideActionMenu();
   this.ui.hideSkillMenu();
 
-  if (this.aimingPotion) this.ui.setPotionAiming(false);
+  if (this.aimingPotion || this.windowAim) this.ui.setPotionAiming(false);
+  this.windowAim = null;
   this.aimingPotion = false;
   this.targetableTiles = [];
   this.pendingSkill = null;
@@ -476,13 +514,21 @@ Combat.prototype.checkEndConditions = function () {
 /**
  * Called by the scene's click handler.
  */
-Combat.prototype.handleTileClick = function (row, col) {
+Combat.prototype.handleTileClick = function (row, col, rightClick) {
   if (this.state === COMBAT_STATE.EXECUTING || this.state === COMBAT_STATE.DONE) return;
   if (this.state === COMBAT_STATE.ENEMY_TURN)  return;
   if (this.state === COMBAT_STATE.ALLY_TURN)   return;
   if (this.state === COMBAT_STATE.REMOTE_TURN) return;
 
   var clickedUnit = this.unitAt(row, col);
+  if (rightClick && (clickedUnit !== this.currentUnit() ||
+      (this.state !== COMBAT_STATE.PLAYER_SELECT && this.state !== COMBAT_STATE.PLAYER_ACTION))) return;
+
+  if (this.state === COMBAT_STATE.PLAYER_ACTION) {
+    if (clickedUnit === this.currentUnit()) this.ui.showActionMenu(clickedUnit);
+    else this.ui.hideActionMenu();
+    return;
+  }
 
   if (this.state === COMBAT_STATE.PLAYER_SELECT) {
     // Select own unit
@@ -523,6 +569,7 @@ Combat.prototype.handleTileClick = function (row, col) {
     if (!inRange) return;
 
     var cur  = this.currentUnit();
+    if (this.windowAim) { this.fireWindowArrow(cur,row,col); return; }
     if (this.aimingPotion) { this.throwPotion(cur, row, col); return; }
     var skill = this.pendingSkill;
     if (!clickedUnit && skill?.id === 'icelance') { this.freezeWater(cur, row, col); return; }
@@ -549,28 +596,14 @@ Combat.prototype.selectUnit = function (unit) {
   this.scene.setUnitGlow(unit, true);
   this.ui.showUnitPanel(unit);
 
-  if (!unit.hasMoved) {
-    this.state = COMBAT_STATE.PLAYER_MOVE;
-    this.movableTiles = this.moveOptions(unit);
-    // Filter out tiles occupied by other units
-    var self = this;
-    this.movableTiles = this.movableTiles.filter(function (t) {
-      return !self.unitAt(t.row, t.col);
-    });
-    this.scene.highlightTiles(this.movableTiles, 'move');
-    // Also highlight the unit's own tile as selected
-    this.scene.highlightTiles([this.grid.getTile(unit.gridRow, unit.gridCol)].concat(this.movableTiles), 'move');
-    this.ui.showMessage('Choose where to move ' + unit.name + '.');
-  } else {
-    // Already moved — go straight to action
-    this.state = COMBAT_STATE.PLAYER_ACTION;
-    this.ui.showActionMenu(unit);
-  }
+  this.state = COMBAT_STATE.PLAYER_ACTION;
+  this.ui.showActionMenu(unit);
 };
 
 Combat.prototype.beginMove = function (unit) {
   unit = unit || this.currentUnit();
   if (!unit || unit.hasMoved || unit !== this.currentUnit()) return;
+  this.ui.hideActionMenu();
   this.selectedUnit = unit;
   if (this.scene.setUnitGlow) this.scene.setUnitGlow(unit, true);
   this.state = COMBAT_STATE.PLAYER_MOVE;
@@ -610,6 +643,13 @@ Combat.prototype.movementPlan = function (unit, row, col) {
   return { route: [this.grid.getTile(row, col)], special: special };
 };
 
+Combat.prototype.passageDestination = function (unit) {
+  if (unit !== this.currentUnit() || unit.hasMoved || this.state !== COMBAT_STATE.PLAYER_ACTION) return null;
+  const origin = this.grid.getTile(unit.gridRow,unit.gridCol);
+  return (this.grid.passages.get(origin) || []).find(tile =>
+    !tile.unit && this.movementPlan(unit,tile.row,tile.col)) || null;
+};
+
 Combat.prototype.cancelSelect = function () {
   var cur = this.currentUnit();
   this.scene.setUnitGlow(cur, false);
@@ -633,9 +673,13 @@ Combat.prototype.doMove = function (unit, row, col) {
     row: row, col: col, fordRoll: roll });
   this.scene.clearHighlights();
   if (!success) {
-    this.state = COMBAT_STATE.PLAYER_ACTION;
-    this.ui.showActionMenu(unit);
     this.ui.showMessage(unit.name + ' failed the river check (d20: ' + roll + ') and stays on the bank.');
+    if (unit.hasActed) {
+      this.nextUnit();
+    } else {
+      this.state = COMBAT_STATE.PLAYER_ACTION;
+      this.ui.showActionMenu(unit);
+    }
     return;
   }
 
@@ -759,7 +803,7 @@ Combat.prototype.freezeWater = function (unit, row, col, remote) {
 Combat.prototype.lootAt = function (unit) {
   var loot = this.grid.market && this.grid.market.loot || [];
   return loot.find(function (entry) {
-    return !entry.taken && entry.row === unit.gridRow && entry.col === unit.gridCol;
+    return !entry.taken && !entry.locked && entry.row === unit.gridRow && entry.col === unit.gridCol;
   });
 };
 
@@ -787,22 +831,132 @@ Combat.prototype.takeWorldItem = function (unit, remote) {
   this.nextUnit();
 };
 
-Combat.prototype.adjacentLocks = function (unit) {
+Combat.prototype.adjacentEdges = function (unit,kind) {
   var grid = this.grid;
   return MARKET_DIRECTIONS.flatMap(function ([dr, dc]) {
     return grid.edgeFeatures.get(gridEdgeKey(unit.gridRow, unit.gridCol,
       unit.gridRow + dr, unit.gridCol + dc)) || [];
   }).filter(function (feature) {
-    return feature.kind === 'door' && feature.hp > 0 && feature.locked;
+    return feature.kind === kind && feature.hp > 0;
   });
 };
 
+Combat.prototype.adjacentDoors = function (unit) {
+  return this.adjacentEdges(unit,'door');
+};
+
+Combat.prototype.adjacentWindows = function (unit) {
+  return this.localPlayerIndices ? [] :
+    this.adjacentEdges(unit,'window').filter(window => typeof window.shuttered === 'boolean');
+};
+
+Combat.prototype.windowArrowTargets = function (unit) {
+  if (this.localPlayerIndices || !BOW_CLASSES.includes(unit.classId) || unit.hasActed) return [];
+  const origin = this.grid.getTile(unit.gridRow,unit.gridCol);
+  const range = unit.attackRange;
+  return (this.grid.market?.features || []).flatMap(window => {
+    if (window.kind !== 'window' || window.hp <= 0 || typeof window.shuttered !== 'boolean') return [];
+    const [dr,dc] = MARKET_DIRECTIONS[window.direction];
+    const sides = [this.grid.getTile(window.row,window.col),this.grid.getTile(window.row + dr,window.col + dc)];
+    const tile = sides.filter(tile => tile && tile.area === origin.area &&
+      this.grid.targetDistance(origin,tile) <= range &&
+      this.grid.shotProfile(origin.row,origin.col,tile.row,tile.col,true).visible)
+      .sort((a,b) => this.grid.targetDistance(origin,a) - this.grid.targetDistance(origin,b))[0];
+    return tile ? [{window,tile}] : [];
+  });
+};
+
+Combat.prototype.beginWindowArrow = function (unit,projectile) {
+  if (this.state !== COMBAT_STATE.PLAYER_ACTION || unit !== this.currentUnit() || !Object.hasOwn(WINDOW_PROJECTILES,projectile)) return;
+  const targets = this.windowArrowTargets(unit);
+  if (!targets.length) return;
+  this.windowAim = projectile;
+  this.targetableTiles = targets.map(target => target.tile);
+  this.state = COMBAT_STATE.PLAYER_TARGET;
+  this.ui.hideActionMenu();
+  this.ui.setPotionAiming(true);
+  this.scene.highlightTiles(this.targetableTiles,'cover');
+  if (this.onTargeting) this.onTargeting(this.targetableTiles);
+  this.ui.showMessage('Choose a window along a highlighted tile.');
+};
+
+Combat.prototype.fireWindowArrow = function (unit,row,col,roll = Math.floor(Math.random() * 100) + 1) {
+  const projectile = WINDOW_PROJECTILES[this.windowAim];
+  if (this.state !== COMBAT_STATE.PLAYER_TARGET || unit !== this.currentUnit() || !projectile ||
+      !Number.isInteger(roll) || roll < 1 || roll > 100) return false;
+  const target = this.windowArrowTargets(unit).find(entry => entry.tile.row === row && entry.tile.col === col);
+  if (!target) return false;
+  const {window} = target;
+  const shattered = roll <= projectile.shatterChance;
+  const opened = window.shuttered;
+  window.shuttered = false;
+  if (shattered) this._damageTerrain({changes:[{id:window.id,hp:0}]},this._impactSide(unit));
+  else this.scene.renderMarketFeatures(this.grid,[window.id]);
+  this.windowAim = null;
+  unit.hasActed = true;
+  this.scene.clearHighlights();
+  this.ui.setPotionAiming(false);
+  if (this.onTargeting) this.onTargeting([]);
+  this.ui.showMessage(shattered ? 'The arrow shattered the window.' : opened ?
+    'The arrow opened the shutters.' : 'The window stayed intact.');
+  this.nextUnit();
+  return true;
+};
+
+Combat.prototype.arrowSlitTiles = function (unit) {
+  if (!BOW_CLASSES.includes(unit.classId)) return [];
+  return (this.grid.market?.features || []).filter(edge => edge.kind === 'window' &&
+    edge.opening === 'arrow-slit' && edge.hp > 0).map(edge => this.grid.getTile(edge.row,edge.col))
+    .filter(tile => tile && (tile.row === unit.gridRow && tile.col === unit.gridCol ||
+      !unit.hasMoved && !tile.unit && this.movementPlan(unit,tile.row,tile.col)));
+};
+
+Combat.prototype.showArrowSlits = function (unit) {
+  const tiles = this.arrowSlitTiles(unit);
+  if (!tiles.length) return;
+  if (tiles.some(tile => tile.row === unit.gridRow && tile.col === unit.gridCol)) {
+    this.ui.showMessage('You are at an arrow slit. Choose Attack and target a unit in sight through the opening.');
+    return;
+  }
+  this.beginMove(unit);
+  this.movableTiles = tiles;
+  this.scene.clearHighlights();
+  this.scene.highlightTiles(tiles,'slit');
+  this.ui.showMessage('Choose a highlighted arrow slit firing position, then use Attack.');
+};
+Combat.prototype.toggleShutter = function (unit,id) {
+  if (this.state !== COMBAT_STATE.PLAYER_ACTION || unit !== this.currentUnit() || unit.hasActed) return false;
+  const window = this.adjacentWindows(unit).find(feature => feature.id === id);
+  if (!window) return false;
+  window.shuttered = !window.shuttered;
+  this.scene.renderMarketFeatures(this.grid,[id]);
+  this.ui.showActionMenu(unit);
+  this.ui.showMessage(window.shuttered ? 'Shutters closed.' : 'Shutters opened.');
+  return true;
+};
+
+Combat.prototype.adjacentLocks = function (unit) {
+  return this.adjacentDoors(unit).filter(door => door.locked).concat(
+    (this.grid.market?.loot || []).filter(chest => chest.chest && chest.locked && !chest.taken &&
+      Math.abs(unit.gridRow - chest.row) + Math.abs(unit.gridCol - chest.col) <= 1 &&
+      this.grid.shotProfile(unit.gridRow,unit.gridCol,chest.row,chest.col,false).visible));
+};
+
+Combat.prototype.setDoorClosed = function (unit,id,closed,remote = false) {
+  if (this.state !== (remote ? COMBAT_STATE.REMOTE_TURN : COMBAT_STATE.PLAYER_ACTION) ||
+      unit !== this.currentUnit() || unit.hasActed || typeof closed !== 'boolean') return false;
+  var door = this.adjacentDoors(unit).find(feature => feature.id === id);
+  if (!door || door.locked || typeof door.closed !== 'boolean' || door.closed === closed) return false;
+  door.closed = closed;
+  this.scene.renderMarketFeatures(this.grid,[id]);
+  if (!remote && this.onActionTaken) this.onActionTaken({kind:'door-state',doorId:id,closed,unitIdx:this.units.indexOf(unit)});
+  if (!remote) this.ui.showActionMenu(unit);
+  this.ui.showMessage((door.name || 'Door') + (closed ? ' closed.' : ' opened.'));
+  return true;
+};
+
 Combat.prototype.lockAccess = function (unit, door) {
-  var inventory = unit.inventory || [];
-  var training = CLASSES[unit.classId] && CLASSES[unit.classId].lockpickBonus;
-  if (door.keyId && inventory.includes('key:' + door.keyId)) return { key: true };
-  if (training || inventory.includes('lockpick-kit')) return { bonus: training || 0 };
-  return null;
+  return marketLockAccess(unit, door);
 };
 
 Combat.prototype.tryLock = function (unit, doorId, remote, remoteRoll) {
@@ -818,7 +972,8 @@ Combat.prototype.tryLock = function (unit, doorId, remote, remoteRoll) {
   unit.hasActed = true;
   if (success) {
     door.locked = false;
-    this.scene.renderMarketFeatures(this.grid, [door.id]);
+    if (door.chest) this.scene.renderRoomLoot(door);
+    else this.scene.renderMarketFeatures(this.grid, [door.id]);
   }
   if (!remote && this.onActionTaken) this.onActionTaken({ kind: 'lock', doorId: door.id,
     unitIdx: this.units.indexOf(unit), roll: roll });
@@ -928,6 +1083,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
   if (skill && skill.type === 'initiative' && (!this.pendingTurns().includes(target) ||
     Boolean(attacker.isEnemy) !== Boolean(target.isEnemy) || !this.canAttackFrom(attacker, target, skill))) return;
   var remoteAtStart = this.state === COMBAT_STATE.REMOTE_TURN;
+  var aiAtStart = this.state === COMBAT_STATE.ALLY_TURN || this.state === COMBAT_STATE.ENEMY_TURN;
   attacker.hiddenInBrush = false;
   var self  = this;
   this.state = COMBAT_STATE.EXECUTING;
@@ -961,6 +1117,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
       self.ui.showMessage(self._changeInitiative(target, skill) || target.name + ' already acts next.');
     } else if (skillType === 'heal') {
       var healed = target.healHp(result.damage);
+      if (self.isEncounterSkill(skill)) attacker.encounterUsed = true;
       self.ui.showFloatingNumber(target, '+' + healed, '#69FF47');
       self.ui.showMessage(attacker.name + ' healed ' + target.name + ' for ' + healed + ' HP!');
     } else if (result.miss) {
@@ -970,6 +1127,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
         (result.cover ? ' Target had cover.' : '') + self._applyMarketImpact(attacker, result));
     } else {
       var dealt = target.takeDamage(result.damage);
+      self._tryTriggerStillbell(target);
       var critLabel = result.crit ? ' ✦CRITICAL✦' : '';
       var color = result.crit ? '#FFD700' : (skillType === 'magic' ? '#BB86FC' : '#FF6B9D');
       self.ui.showFloatingNumber(target, (result.crit ? '★' : '-') + dealt, color);
@@ -1017,7 +1175,7 @@ Combat.prototype.doAttack = function (attacker, target, skill, preCalcResult) {
       self.nextUnit();
       return;
     }
-    if (skill && skill.type === 'initiative') {
+    if (aiAtStart || (skill && skill.type === 'initiative')) {
       self.nextUnit();
       return;
     }
@@ -1098,6 +1256,21 @@ Combat.prototype.runAITurn = function (unit) {
   });
   var skills = unit.skills.filter(function (skill) { return !skill.targetsAllies; }).concat(null);
 
+  function availableHeal() {
+    var heals = unit.skills.filter(function (skill) {
+      return skill.type === 'heal' && (!self.isEncounterSkill(skill) || !unit.encounterUsed);
+    });
+    var allies = self.units.filter(function (other) {
+      return Boolean(other.isEnemy) === Boolean(unit.isEnemy) && !other.civilian &&
+        other.isAlive() && other.hp / other.maxHp < 0.65;
+    }).sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; });
+    for (var ally of allies) {
+      var heal = heals.find(function (skill) { return self.canAttackFrom(unit, ally, skill); });
+      if (heal) return { target: ally, skill: heal };
+    }
+    return null;
+  }
+
   function availableAttack(tile) {
     for (var target of enemies) {
       var skill = skills.find(function (option) { return self.canAttackFrom(unit, target, option, tile); });
@@ -1106,6 +1279,8 @@ Combat.prototype.runAITurn = function (unit) {
     return null;
   }
 
+  var healing = availableHeal();
+  if (healing) { this.doAttack(unit, healing.target, healing.skill); return; }
   var attack = availableAttack();
   if (attack) { this.doEnemyAttack(unit, attack.target, attack.skill); return; }
 
@@ -1144,6 +1319,8 @@ Combat.prototype.runAITurn = function (unit) {
   destination.unit = unit;
   unit.hasMoved = true;
   this.scene.moveUnit(unit, function () {
+    var healing = availableHeal();
+    if (healing) { self.doAttack(unit, healing.target, healing.skill); return; }
     var next = availableAttack();
     if (next) self.doEnemyAttack(unit, next.target, next.skill);
     else self.nextUnit();
@@ -1156,6 +1333,7 @@ Combat.prototype._tryMountainCounter = function (attacker, defender) {
   if (!tile || tile.terrain !== TERRAIN.MOUNTAIN || Math.random() >= 0.30) return;
   var counterDamage = Math.max(1, Math.round((defender.atk || 1) * 0.5));
   var dealt = attacker.takeDamage(counterDamage);
+  this._tryTriggerStillbell(attacker);
   this.ui.showFloatingNumber(attacker, '-' + dealt, '#78909C');
   this.ui.showMessage(defender.name + ' counter-attacked from the mountain for ' + dealt + ' damage!');
 };
@@ -1223,7 +1401,17 @@ Combat.prototype._animateResolvedAttack = function (attacker, target, skillType,
   var destination = impact
     ? { id: 'market-impact-' + impact.row + '-' + impact.col, gridRow: impact.row, gridCol: impact.col }
     : target;
-  this.scene.playAttackAnimation(attacker, destination, skillType, skillId, done, !!impact);
+  var toll = this._tryShowStillbellImpact(attacker,target,result);
+  this.scene.playAttackAnimation(attacker, destination, skillType, skillId, done, !!impact,
+    {critical:!!result.crit && !result.miss, fireball:skillId === 'fireball' && !result.miss, toll});
+};
+
+// The bound bell reacts once in a battle when a hostile strike wounds its bearer.
+Combat.prototype._tryShowStillbellImpact = function (attacker,target,result) {
+  if (this._stillbellTolled || result.miss || !(result.damage > 0) ||
+      this._impactSide(attacker) === this._impactSide(target) || !target.inventory?.includes('stillbell')) return false;
+  this._stillbellTolled = true;
+  return true;
 };
 
 Combat.prototype._applyMarketImpact = function (attacker, result) {
@@ -1257,7 +1445,7 @@ Combat.prototype._applyDirectFireball = function (attacker, target, result) {
         this.harmCivilian(nearby.unit, 6, side);
       }
     });
-    this._damageTerrain(describeImpact(this.grid, tile, Math.min(2, Math.max(1, Math.ceil(result.damage / 12)))), side);
+    this._damageTerrain(describeImpact(this.grid, tile, fireballImpactForce(result.damage)), side);
   }
 };
 
@@ -1272,18 +1460,11 @@ Combat.prototype._damageTerrain = function (outcome, side) {
   if (!change.affected.length) return change;
   this.scene.renderMarketFeatures(this.grid, change.affected);
   var falls = [];
+  if (change.collapsed.length) this.scene.cameraRig?.shake?.(.32,380);
   change.collapsed.forEach(house => {
-    (house.roofCells || []).forEach(([row, col]) => {
-      var tile = this.grid.getTile(row, col);
+    removeMarketRoofDeck(this.grid, house).forEach(tile => {
       var unit = tile.unit;
       tile.unit = null;
-      tile.terrain = TERRAIN.VOID;
-      (this.grid.passages.get(tile) || []).forEach(linked => {
-        this.grid.passages.delete(linked);
-        delete linked.passageName;
-      });
-      this.grid.passages.delete(tile);
-      delete tile.passageName;
       if (tile.fire) {
         tile.fire = null;
         this.scene.renderTileHazard?.(tile);
@@ -1355,7 +1536,10 @@ Combat.prototype.receiveRemoteAction = function (action) {
     if (!plan || newTile.unit) { this.nextUnit(); return; }
     unit.hasMoved = true;
     if (plan.special === 'ford' && (!Number.isInteger(action.fordRoll) || action.fordRoll < 1 ||
-        action.fordRoll > 20 || action.fordRoll + Math.floor(unit.spd / 2) < 12)) return;
+        action.fordRoll > 20 || action.fordRoll + Math.floor(unit.spd / 2) < 12)) {
+      if (unit.hasActed) this.nextUnit();
+      return;
+    }
     var ice = this._stressIce(unit, oldTile, plan.route);
     newTile = ice.route.at(-1);
     oldTile.unit  = null;
@@ -1388,6 +1572,8 @@ Combat.prototype.receiveRemoteAction = function (action) {
     this.takeWorldItem(unit, true);
   } else if (action.kind === 'lock') {
     this.tryLock(unit, action.doorId, true, action.roll);
+  } else if (action.kind === 'door-state') {
+    this.setDoorClosed(unit,action.doorId,action.closed,true);
   } else if (action.kind === 'throw-potion') {
     this.throwPotion(unit, action.row, action.col, true);
   } else if (action.kind === 'freeze-water') {

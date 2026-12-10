@@ -15,6 +15,7 @@ static func character_stats(catalog: Dictionary, unit: Dictionary) -> Dictionary
 	var background: Dictionary = catalog.backgrounds.get(unit.get("backgroundId",""),{})
 	var result := {
 		"move_range":int(stats.moveRange), "attack_range":int(stats.attackRange),
+		"lockpick_bonus":int(stats.get("lockpickBonus",0)),
 		"skills":stats.skills.filter(func(skill): return skill.get("learnAtLevel",1) <= level)
 	}
 	for key in ["hp","atk","def","mag","spd","res"]:
@@ -23,7 +24,7 @@ static func character_stats(catalog: Dictionary, unit: Dictionary) -> Dictionary
 	result.speed = result.spd
 	return result
 
-static func load_stage(value: Variant) -> Dictionary:
+static func load_stage(value: Variant, exploration: bool = false) -> Dictionary:
 	if not value is Dictionary:
 		return {"error":"Expected a Stage Editor JSON object."}
 	var size: int = value.get("width",0)
@@ -133,7 +134,9 @@ static func load_stage(value: Variant) -> Dictionary:
 		passages[a] = {"to":b,"name":link.get("name","Passage")}
 		passages[b] = {"to":a,"name":link.get("name","Passage")}
 	var units: Variant = value.get("units")
-	if not units is Array or units.size() < 2 or units.any(func(unit): return not unit is Dictionary):
+	if exploration:
+		units = []
+	if not units is Array or (not exploration and units.size() < 2) or units.any(func(unit): return not unit is Dictionary):
 		return {"error":"Place at least one player and one enemy."}
 	var sides := {}
 	var occupied := {}
@@ -163,10 +166,35 @@ static func load_stage(value: Variant) -> Dictionary:
 		if stats.is_empty():
 			return {"error":"A placed unit has an unknown class or race."}
 		stats.merge({"id":id,"name":unit.get("name",unit.get("classId","Unit")),
-			"team":team,"controlled":controlled,"position":[row,col]})
+			"team":team,"controlled":controlled,"position":[row,col],
+			"classId":unit.get("classId","warrior"),"race":unit.get("race","human"),"portrait_palette":unit.get("portrait_palette","Class colors"),
+			"inventory":unit.get("inventory",[]) if unit.get("inventory",[]) is Array else []})
 		roster.append(stats)
-	if not sides.has(1) or not sides.has(2):
+	if not exploration and (not sides.has(1) or not sides.has(2)):
 		return {"error":"Place at least one player and one enemy."}
+	var civilians: Array = []
+	var placements: Variant = kit.get("civilians",[])
+	if placements is Array:
+		for placement in placements:
+			if not placement is Dictionary:
+				continue
+			var refuge: Variant = placement.get("refuge")
+			var row: Variant = placement.get("row")
+			var col: Variant = placement.get("col")
+			if not is_integer_number(row) or not is_integer_number(col) or not refuge is Array or (
+					refuge.size() != 2 or not refuge.all(func(value): return is_integer_number(value))):
+				continue
+			var start := Vector2i(row,col)
+			var shelter := Vector2i(refuge[0],refuge[1])
+			if occupied.has(start) or not valid_civilian_tile(start,terrain,size) or not valid_civilian_tile(shelter,terrain,size):
+				continue
+			var id := "civilian:" + str(placement.get("id",civilians.size()))
+			if unit_ids.has(id):
+				continue
+			unit_ids[id] = true
+			occupied[start] = true
+			civilians.append({"id":id,"name":str(placement.get("name","Civilian")),"position":start,
+				"refuge":shelter,"escort":placement.get("escort",false) == true})
 	var features: Array = []
 	var ids := {}
 	for feature in kit.get("features",[]):
@@ -182,9 +210,25 @@ static func load_stage(value: Variant) -> Dictionary:
 		if not feature_copy.has("maxHp"):
 			feature_copy.maxHp = feature_copy.hp
 		features.append(feature_copy)
-	return {"name":value.get("name","Imported stage"), "size":size, "terrain":terrain,
-		"player":sides[1], "enemy":sides[2], "roster":roster, "features":features, "roads":kit.get("roads",[]),
+	var loot: Array = []
+	var loot_ids := {}
+	for item in kit.get("loot",[]):
+		if not item is Dictionary or not item.get("id") is String or not item.get("item") is String or (
+				not is_integer_number(item.get("row")) or not is_integer_number(item.get("col"))):
+			continue
+		var tile := Vector2i(item.row,item.col)
+		if valid_civilian_tile(tile,terrain,size) and not loot_ids.has(item.id) and not item.get("taken",false):
+			loot_ids[item.id] = true
+			loot.append({"id":item.id,"item":item.item,"position":tile,"taken":false,
+				"chest":item.get("chest",false),"locked":item.get("locked",false),
+				"name":item.get("name","Supply chest"),"keyId":item.get("keyId",""),"lockDC":item.get("lockDC",12)})
+	return {"name":value.get("name","Imported stage"), "size":size, "terrain":terrain,"loot":loot,
+		"ground_size":clampi(int(kit.get("groundSize",size)),2,size),
+		"player":sides.get(1,[]), "enemy":sides.get(2,[]), "roster":roster, "civilians":civilians, "features":features, "roads":kit.get("roads",[]),
 		"floors":kit.get("floors",[]), "buildings":roof_buildings, "weather":value.get("weatherId","clear"),
 		"wind":kit.get("wind",{}), "areas":areas, "passages":passages, "elevated":elevated,
 		"positions":positions, "position_tiles":position_tiles, "world_heights":world_heights,
 		"area_layers":area_layers, "roof_tiles":roof_cells}
+
+static func valid_civilian_tile(tile: Vector2i,terrain: Array,size: int) -> bool:
+	return tile.x >= 0 and tile.y >= 0 and tile.x < size and tile.y < size and terrain[tile.x][tile.y] not in IMPASSABLE

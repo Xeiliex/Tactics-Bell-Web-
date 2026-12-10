@@ -57,3 +57,18 @@ Later in Act I / II, `{playerName}` can return to the Prologue hillside ruin to 
 ## 9. Consequential NPC Deaths & Quests
 - **Optional Quests (`essential: false`):** Tied to savable NPCs (e.g., saving **Tomas** in Ch 1 unlocks *Ledger of the Dead* in Bellmarch; returning for Bram/Kess/Dorn's keepsakes). If a quest giver or recipient dies, the quest is permanently **skipped** and living NPCs react.
 - **Essential Main Quests (`essential: true`):** If a critical NPC (e.g., Captain Reis or Luna) dies, their death remains permanent and the quest flips automatically to its `fallbackRoute`.
+
+## Side Quests
+When Alina brings Kess’s lockpick roll and ring to Old Fenn, he counts the tools before he asks how she died. One narrow pick is missing.
+
+> **Fenn:** She came to me for that one. Said the door had already been opened and she wanted to know whether it could be shut again.
+>
+> **Alina:** There was no door. There was a niche.
+>
+> **Fenn:** Then either she found the wrong room, or the woman who paid her knew exactly what she was buying.
+
+Fenn lends Alina his master lockpick kit and gives her the address where Kess collected the advance. He wants the ring left with him. If Alina asks why, he turns it over and shows her the worn patch inside the band. Kess used to turn it with her thumb when she was trying to keep from talking.
+
+The address leads to a locked cellar below a shuttered Bellmarch countinghouse. Someone has removed the relevant page from a ledger, but the entry beneath still bears the indentations. The commission covered a survey of the hillside ruin and the recovery of **one bronze object**. Payment was due whether the object looked valuable or ordinary.
+
+A second entry records a smaller payment to have the ruin’s road watched until dawn. The watcher’s name is still legible.

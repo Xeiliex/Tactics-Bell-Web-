@@ -3,3 +3,6 @@ dist/
 .env
 *.log
 .DS_Store
+.godot/
+/bundle-web-core.txt
+/public/js/repomix-output.xml

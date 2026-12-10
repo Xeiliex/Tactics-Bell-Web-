@@ -18,6 +18,10 @@ var area_layers := {}
 var roof_tiles := {}
 var buildings: Array = []
 var roster: Array = []
+var loot: Array = []
+const POTION = "healing-potion"
+var civilians: Array = []
+var civilian_losses := {1:0,2:0}
 var initiative: Array = []
 var turn_index := 0
 var selected_target := ""
@@ -48,6 +52,7 @@ func _init(data: Dictionary) -> void:
 	catalog = JSON.parse_string(FileAccess.get_file_as_string("res://roster-catalog.json"))
 	random.randomize()
 	features = data.features.duplicate(true)
+	loot = data.get("loot",[]).duplicate(true)
 	terrain = data.get("terrain",[]).duplicate(true)
 	weather = data.get("weather","clear")
 	areas = data.get("areas",{})
@@ -59,6 +64,10 @@ func _init(data: Dictionary) -> void:
 	area_layers = data.get("area_layers",{})
 	roof_tiles = data.get("roof_tiles",{})
 	buildings = data.get("buildings",[]).duplicate(true)
+	civilians = data.get("civilians",[]).duplicate(true)
+	for civilian in civilians:
+		civilian.merge(EditorStage.character_stats(catalog,{"classId":"warrior","raceId":"human"}))
+		civilian.merge({"team":3,"hp":12,"sheltered":false},true)
 	var wind: Dictionary = data.get("wind",{}) if data.get("wind") is Dictionary else {}
 	wind_direction = clampi(int(wind.get("direction",1)),0,3)
 	for floor_tile in data.get("floors",[]):
@@ -76,6 +85,7 @@ func _init(data: Dictionary) -> void:
 		unit.position = cell(unit.position)
 		unit.order = index
 		unit.max_hp = unit.hp
+		unit.inventory = unit.get("inventory",[])
 		unit.burn = 0
 		unit.stun = 0
 		unit.encounter_used = false
@@ -137,13 +147,18 @@ func walkable(tile: Vector2i) -> bool:
 	return in_bounds(tile) and (terrain.is_empty() or bridges.has(tile) or
 		terrain[tile.x][tile.y] not in EditorStage.IMPASSABLE)
 
+func door_closed(feature: Dictionary) -> bool:
+	return feature.get("locked",false) or feature.get("closed",false)
+
 func open_edge(a: Vector2i,b: Vector2i) -> bool:
 	if areas.get(a) != areas.get(b):
 		return false
 	for feature in features:
 		var from := Vector2i(feature.row,feature.col)
 		var to: Vector2i = from + STEPS[feature.direction]
-		if feature.hp > 0 and (feature.kind != "door" or feature.get("locked",false)) and ((from == a and to == b) or (from == b and to == a)):
+		if feature.hp > 0 and (feature.kind != "door" or door_closed(feature)) and ((from == a and to == b) or (from == b and to == a)):
+			if feature.get("egressOnly",false) and from == a:
+				continue
 			return false
 	return true
 
@@ -233,10 +248,12 @@ func shot_edge(a: Vector2i,b: Vector2i,height: float = 24.0,elevated_shot: bool 
 			var keep := not str(feature.get("buildingId","")).is_empty()
 			if height >= (128.0 if keep else 120.0):
 				continue
-			if feature.kind == "door" and not feature.get("locked",false) and height <= (45.0 if keep else 69.0):
+			if feature.kind == "window" and feature.get("shuttered",false):
+				return -1
+			if feature.kind == "door" and not door_closed(feature) and height <= (45.0 if keep else 69.0):
 				continue
 			if feature.kind == "window" and height >= 22.0 and height <= 46.0:
-				cover = maxi(cover,4 if feature.has("opening") else 2)
+				cover = maxi(cover,4 if feature.get("opening","") == "arrow-slit" else 2)
 			elif feature.get("opening","") == "noble" and height >= 75.0 and height <= 102.0:
 				cover = maxi(cover,2)
 			else:
@@ -244,20 +261,28 @@ func shot_edge(a: Vector2i,b: Vector2i,height: float = 24.0,elevated_shot: bool 
 			continue
 		if elevated_shot and height >= 40.0:
 			continue
-		if feature.kind == "door" and not feature.get("locked",false):
+		if feature.kind == "door" and not door_closed(feature):
 			continue
+		if feature.kind == "window" and feature.get("shuttered",false):
+			return -1
 		if feature.kind not in ["window","fence"]:
 			return -1
-		cover = 2
+		cover = maxi(cover,4 if feature.get("opening","") == "arrow-slit" else 2)
 	return cover
 
-func route(start: Vector2i, destination: Vector2i, occupied: Vector2i) -> Array[Vector2i]:
+func route(start: Vector2i, destination: Vector2i, occupied: Vector2i, evacuating: bool = false,
+		other_positions: Array = []) -> Array[Vector2i]:
 	var queue: Array[Vector2i] = [start]
 	var previous := {start:start}
 	var blocked := {occupied:true}
+	for position in other_positions:
+		blocked[position] = true
 	for unit in roster:
 		if unit.hp > 0 and unit.position != start:
 			blocked[unit.position] = true
+	for civilian in civilians:
+		if civilian.hp > 0 and not civilian.sheltered and civilian.position != start:
+			blocked[civilian.position] = true
 	var cursor := 0
 	while cursor < queue.size():
 		var current := queue[cursor]
@@ -270,15 +295,50 @@ func route(start: Vector2i, destination: Vector2i, occupied: Vector2i) -> Array[
 			return steps
 		for direction in STEPS:
 			var next: Vector2i = current + direction
-			if walkable(next) and not blocked.has(next) and not previous.has(next) and open_edge(current,next):
+			if walkable(next) and (not evacuating or civilian_safe(next)) and not blocked.has(next) and not previous.has(next) and open_edge(current,next):
 				previous[next] = current
 				queue.append(next)
 		if passages.has(current):
 			var landing: Vector2i = passages[current].to
-			if walkable(landing) and not blocked.has(landing) and not previous.has(landing):
+			if walkable(landing) and (not evacuating or civilian_safe(landing)) and not blocked.has(landing) and not previous.has(landing):
 				previous[landing] = current
 				queue.append(landing)
 	return []
+
+func civilian_safe(tile: Vector2i) -> bool:
+	return not fires.has(tile) and not ice.has(tile)
+
+func evacuate_civilians() -> void:
+	for civilian in civilians:
+		if civilian.hp <= 0 or civilian.sheltered:
+			continue
+		if civilian.escort and not roster.any(func(guard): return guard.hp > 0 and guard.team != 2 and (
+				distance(guard.position,civilian.position) == 1) and open_edge(guard.position,civilian.position)):
+			continue
+		var steps := route(civilian.position,civilian.refuge,Vector2i(-1,-1),true)
+		if not steps.is_empty():
+			civilian.position = steps[mini(steps.size(),2 if civilian.escort else 3) - 1]
+		if civilian.position == civilian.refuge and civilian_safe(civilian.position):
+			civilian.sheltered = true
+			turn_events.append("%s reaches shelter." % civilian.name)
+
+func civilian_at(tile: Vector2i) -> Dictionary:
+	for civilian in civilians:
+		if civilian.hp > 0 and not civilian.sheltered and civilian.position == tile:
+			return civilian
+	return {}
+
+func harm_civilian(tile: Vector2i,damage: int,side: int) -> void:
+	var civilian := civilian_at(tile)
+	if civilian.is_empty():
+		return
+	civilian.hp = maxi(0,civilian.hp - damage)
+	if civilian.hp == 0:
+		var responsible := 2 if side == 2 else 1
+		civilian_losses[responsible] += 5
+		if responsible == 1:
+			collateral += 5
+		turn_events.append("%s was killed." % civilian.name)
 
 func done() -> bool:
 	return victorious() or not roster.any(func(unit): return unit.get("controlled",false) and unit.hp > 0)
@@ -294,6 +354,159 @@ func move(destination: Vector2i) -> Array[Vector2i]:
 	steps = stress_ice(current(),steps)
 	current().position = steps.back()
 	return steps
+
+func can_use_items() -> bool:
+	return not done() and not acted and current().get("controlled",false)
+
+func loot_at(tile: Vector2i) -> Dictionary:
+	for item in loot:
+		if not item.taken and not item.get("locked",false) and item.position == tile:
+			return item
+	return {}
+
+func take_loot() -> String:
+	if not can_use_items():
+		return ""
+	var item := loot_at(current().position)
+	if item.is_empty():
+		return ""
+	item.taken = true
+	current().inventory.append(item.item)
+	acted = true
+	return item.item
+
+func adjacent_edges(kind: String) -> Array:
+	if not can_use_items():
+		return []
+	var tile: Vector2i = current().position
+	var result: Array = []
+	for feature in features:
+		var side := Vector2i(feature.row,feature.col)
+		if feature.kind == kind and feature.hp > 0 and (
+				tile == side or tile == side + STEPS[feature.direction]):
+			result.append(feature)
+	return result
+
+func adjacent_doors() -> Array:
+	return adjacent_edges("door")
+
+func adjacent_windows() -> Array:
+	return adjacent_edges("window").filter(func(window): return window.get("shuttered") is bool)
+
+func toggle_shutter(window: Dictionary) -> bool:
+	if window not in adjacent_windows():
+		return false
+	window.shuttered = not window.shuttered
+	return true
+
+func window_arrow_targets() -> Array:
+	if not can_use_items() or current().get("classId","") not in catalog.bowClasses:
+		return []
+	var origin: Vector2i = current().position
+	var targets: Array = []
+	for window in features:
+		if window.kind != "window" or window.hp <= 0 or not window.get("shuttered") is bool:
+			continue
+		var edge := Vector2i(window.row,window.col)
+		var sides := [edge,edge + STEPS[window.direction]]
+		sides.sort_custom(func(a,b): return ranged_distance(origin,a) < ranged_distance(origin,b))
+		for tile in sides:
+			if areas.get(origin) == areas.get(tile) and ranged_distance(origin,tile) <= current().attack_range and ranged_cover(origin,tile) >= 0:
+				targets.append({"window":window,"tile":tile})
+				break
+	return targets
+
+func fire_window_arrow(tile: Vector2i,projectile: String,roll: int) -> String:
+	var spec: Dictionary = catalog.windowProjectiles.get(projectile,{})
+	if spec.is_empty() or roll < 1 or roll > 100:
+		return ""
+	for target in window_arrow_targets():
+		if target.tile != tile:
+			continue
+		var window: Dictionary = target.window
+		var opened: bool = window.shuttered
+		window.shuttered = false
+		acted = true
+		if roll <= spec.shatterChance:
+			damage_features(Vector2i(window.row,window.col),window.hp,current().team,window.id)
+			return "The arrow shattered the window."
+		return "The arrow opened the shutters." if opened else "The window stayed intact."
+	return ""
+
+func arrow_slit_tiles() -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if done() or current().get("classId","") not in catalog.bowClasses:
+		return result
+	var unit := current()
+	var paths := reachable_paths(unit) if not moved else {}
+	for feature in features:
+		if feature.kind != "window" or feature.get("opening","") != "arrow-slit" or feature.hp <= 0:
+			continue
+		var tile := Vector2i(feature.row,feature.col)
+		if tile == unit.position or paths.has(tile):
+			result.append(tile)
+	return result
+
+func toggle_door(door: Dictionary) -> bool:
+	if door not in adjacent_doors() or door.get("locked",false) or not door.get("closed") is bool:
+		return false
+	door.closed = not door.closed
+	return true
+
+func nearby_locks() -> Array:
+	if not can_use_items():
+		return []
+	var tile: Vector2i = current().position
+	var locks := adjacent_doors().filter(func(door): return door.get("locked",false))
+	for chest in loot:
+		if not chest.taken and chest.get("chest",false) and chest.get("locked",false) and (
+				distance(tile,chest.position) <= 1) and (tile == chest.position or open_edge(tile,chest.position)):
+			locks.append(chest)
+	return locks
+
+func lock_access(lock: Dictionary) -> Dictionary:
+	var unit := current()
+	var key_id: String = lock.get("keyId","")
+	if not key_id.is_empty() and ("key:" + key_id) in unit.inventory:
+		return {"key":true,"bonus":0}
+	var training: int = unit.get("lockpick_bonus",0)
+	if training > 0 or "lockpick-kit" in unit.inventory:
+		return {"key":false,"bonus":training}
+	return {}
+
+func try_lock(lock: Dictionary,roll: int) -> Dictionary:
+	if lock not in nearby_locks():
+		return {}
+	var access := lock_access(lock)
+	if access.is_empty() or (not access.key and (roll < 1 or roll > 20)):
+		return {}
+	var dc: int = lock.get("lockDC",0)
+	if dc <= 0:
+		dc = 12
+	var success: bool = access.key or roll + access.bonus >= dc
+	acted = true
+	if success:
+		lock.locked = false
+		lock.erase("egressOnly")
+	return {"success":success,"key":access.key,"bonus":access.bonus,"dc":dc}
+
+func can_throw_potion(tile: Vector2i) -> bool:
+	return can_use_items() and POTION in current().inventory and (
+		ranged_distance(current().position,tile) <= 3) and ranged_cover(current().position,tile) >= 0
+
+func throw_potion(tile: Vector2i) -> int:
+	if not can_throw_potion(tile):
+		return -1
+	current().inventory.erase(POTION)
+	acted = true
+	var restored := 0
+	for unit in roster:
+		if unit.hp <= 0 or distance(unit.position,tile) > 1 or ranged_cover(tile,unit.position) < 0:
+			continue
+		var healing: int = mini(6,unit.max_hp - unit.hp)
+		unit.hp += healing
+		restored += healing
+	return restored
 
 func skill_by_id(unit: Dictionary, skill_id: String) -> Dictionary:
 	for skill in unit.skills:
@@ -315,6 +528,8 @@ func encounter_skill(skill: Dictionary) -> bool:
 
 func can_target_skill(attacker: Dictionary,target: Dictionary,skill: Dictionary,from_tile: Variant = null) -> bool:
 	if attacker.is_empty() or target.is_empty() or attacker.hp <= 0 or target.hp <= 0:
+		return false
+	if target.has("refuge") and (attacker.team != 2 or target.sheltered):
 		return false
 	var same_side: bool = (attacker.team == 2) == (target.team == 2)
 	if same_side != skill_targets_allies(skill):
@@ -389,7 +604,7 @@ func rescue_square(start: Vector2i) -> Vector2i:
 			if seen.has(next) or not in_bounds(next) or not open_edge(tile,next):
 				continue
 			seen[next] = true
-			if walkable(next) and not ice.has(next) and not roster.any(func(unit): return unit.hp > 0 and unit.position == next):
+			if walkable(next) and not ice.has(next) and civilian_at(next).is_empty() and not roster.any(func(unit): return unit.hp > 0 and unit.position == next):
 				return next
 			if terrain[next.x][next.y] in ["ice","water","shallow_water","lake"]:
 				queue.append(next)
@@ -480,6 +695,7 @@ func resolve_skill(attacker: Dictionary,target: Dictionary,skill: Dictionary,rol
 			var impact: Vector2i = target.position + STEPS[clampi(scatter,0,STEPS.size()-1)]
 			if in_bounds(impact) and areas.get(impact) == areas.get(target.position) and (
 					terrain.is_empty() or terrain[impact.x][impact.y] != "void"):
+				harm_civilian(impact,12,attacker.team)
 				ignite(impact,attacker.team)
 				result.merge({"impact":impact,"changes":damage_features(impact,1,attacker.team)})
 		return result
@@ -488,15 +704,22 @@ func resolve_skill(attacker: Dictionary,target: Dictionary,skill: Dictionary,rol
 		target.hp = mini(target.max_hp,target.hp + result.damage)
 		result.healed = target.hp - before
 		return result
-	target.hp = maxi(0,target.hp - result.damage)
+	if target.has("refuge"):
+		harm_civilian(target.position,result.damage,attacker.team)
+	else:
+		target.hp = maxi(0,target.hp - result.damage)
 	if encounter_skill(skill):
 		attacker.encounter_used = true
 	if skill.get("id","") == "fireball":
-		if target.hp > 0:
+		if target.hp > 0 and not target.has("refuge"):
 			target.burn = maxi(target.burn,3)
 		ignite(target.position,attacker.team)
+		for offset in STEPS:
+			var nearby: Vector2i = target.position + offset
+			if not civilian_at(nearby).is_empty() and open_edge(target.position,nearby):
+				harm_civilian(nearby,6,attacker.team)
 		result.changes = damage_features(target.position,clampi(ceili(result.damage / 12.0),1,2),attacker.team)
-	if skill.get("id","") == "bash" and target.hp > 0:
+	if skill.get("id","") == "bash" and target.hp > 0 and not target.has("refuge"):
 		target.stun = maxi(target.stun,1)
 	var initiative_effect: String = skill.get("initiative","")
 	if not initiative_effect.is_empty():
@@ -506,10 +729,12 @@ func resolve_skill(attacker: Dictionary,target: Dictionary,skill: Dictionary,rol
 		result.initiative_message = changed
 	return result
 
-func damage_features(impact: Vector2i,force: int,side: int) -> Array[String]:
+func damage_features(impact: Vector2i,force: int,side: int,only_id: String = "") -> Array[String]:
 	var changed: Array[String] = []
 	var changed_supports := {}
 	for feature in features:
+		if not only_id.is_empty() and feature.id != only_id:
+			continue
 		var from := Vector2i(feature.row,feature.col)
 		if feature.hp <= 0 or feature.get("fixed",false) or (impact != from and impact != from + STEPS[feature.direction]):
 			continue
@@ -547,17 +772,17 @@ func damage_features(impact: Vector2i,force: int,side: int) -> Array[String]:
 				changed.append(support.id)
 			if support.hp == 0 and support.get("marked",false) and side != 2:
 				collateral += 1
-		collapse_roof(building)
+		collapse_roof(building,side)
 	return changed
 
-func collapse_roof(building: Dictionary) -> void:
+func collapse_roof(building: Dictionary,side: int) -> void:
 	for roof_cell in building.get("roofCells",[]):
 		var tile: Variant = roof_cell
 		if roof_cell is Array:
 			tile = cell(roof_cell)
 		if not tile is Vector2i or not in_bounds(tile):
 			continue
-		var unit: Dictionary = {}
+		var unit := civilian_at(tile)
 		for candidate in roster:
 			if candidate.hp > 0 and candidate.position == tile:
 				unit = candidate
@@ -582,11 +807,14 @@ func collapse_roof(building: Dictionary) -> void:
 					candidates.append(next)
 		var landing: Variant
 		for candidate_tile in candidates:
-			if walkable(candidate_tile) and not roster.any(func(other): return other.hp > 0 and other.position == candidate_tile):
+			if walkable(candidate_tile) and civilian_at(candidate_tile).is_empty() and not roster.any(func(other): return other.hp > 0 and other.position == candidate_tile):
 				landing = candidate_tile
 				break
 		var damage: int = mini(unit.hp,6 * above.y) if landing is Vector2i else unit.hp
-		unit.hp = maxi(0,unit.hp - damage)
+		if unit.has("refuge"):
+			harm_civilian(tile,damage,side)
+		else:
+			unit.hp = maxi(0,unit.hp - damage)
 		if unit.hp > 0:
 			unit.position = landing
 		turn_events.append("%s fell from the roof for %s HP." % [unit.name,damage])
@@ -604,6 +832,7 @@ func advance_fires() -> void:
 	tiles.sort_custom(func(a,b): return a.x < b.x or (a.x == b.x and a.y < b.y))
 	for tile in tiles:
 		var fire: Dictionary = fires[tile]
+		harm_civilian(tile,3,fire.side)
 		damage_features(tile,1,fire.side)
 		var next: Vector2i = tile + STEPS[wind_direction]
 		if weather != "rain" and fire.rounds == 3 and can_burn(next) and not fires.has(next) and not scorched.has(next) and open_edge(tile,next):
@@ -656,6 +885,7 @@ func advance_turn() -> void:
 		advance_weather()
 		advance_ice()
 		advance_fires()
+		evacuate_civilians()
 		build_initiative()
 
 func run_ai_turns() -> String:
@@ -669,6 +899,8 @@ func run_ai_turns() -> String:
 
 func ai_action(unit: Dictionary) -> String:
 	var targets := opponents(unit)
+	if unit.team == 2:
+		targets.append_array(civilians.filter(func(civilian): return civilian.hp > 0 and not civilian.sheltered))
 	var options: Array = unit.skills.filter(func(skill): return not skill_targets_allies(skill))
 	options.append({})
 	var attack := available_attack(unit,unit.position,targets,options)
@@ -722,7 +954,7 @@ func available_attack(unit: Dictionary,tile: Vector2i,targets: Array,options: Ar
 	return {}
 
 func occupied_by_other(unit: Dictionary,tile: Vector2i) -> bool:
-	return roster.any(func(other): return other.hp > 0 and other.id != unit.id and other.position == tile)
+	return not civilian_at(tile).is_empty() or roster.any(func(other): return other.hp > 0 and other.id != unit.id and other.position == tile)
 
 func reachable_paths(unit: Dictionary) -> Dictionary:
 	var routes := {unit.position:[]}

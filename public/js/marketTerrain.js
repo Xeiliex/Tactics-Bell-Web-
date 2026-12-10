@@ -3,12 +3,21 @@ var MARKET_DIRECTIONS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
 var MARKET_ROAD_PORTS = { straight: [0, 2], bend: [0, 1], tee: [0, 1, 3],
   cross: [0, 1, 2, 3], end: [0] };
 
-function createBattlefield(stage, options) {
+function marketLockAccess(unit, door) {
+  var inventory = unit.inventory || [];
+  var training = CLASSES[unit.classId] && CLASSES[unit.classId].lockpickBonus;
+  if (door.keyId && inventory.includes('key:' + door.keyId)) return { key: true };
+  if (training || inventory.includes('lockpick-kit')) return { bonus: training || 0 };
+  return null;
+}
+
+function createBattlefield(stage, options, defaultSeed) {
   stage = Math.max(1, Math.trunc(Number(stage)) || 1);
   if (stage === 1 && options.get('scenario') === 'market-road') return createMarketGrid();
   var requestedSeed = options.get('seed');
   var seed = requestedSeed && requestedSeed.trim() && Number(requestedSeed);
-  return createSeededTown(Number.isSafeInteger(seed) && stage === 1 ? seed : 23 + stage);
+  var fallback = Number.isSafeInteger(defaultSeed) && stage === 1 ? defaultSeed : 23 + stage;
+  return createSeededTown(Number.isSafeInteger(seed) && stage === 1 ? seed : fallback);
 }
 
 function createMarketGrid(seed) {
@@ -69,7 +78,7 @@ function createMarketGrid(seed) {
   return grid;
 }
 
-function createSeededTown(seed, biome) {
+function createSeededTown(seed, biome, options = {}) {
   var size = 16, last = size - 1;
   var grid = new Grid(size);
   var state = (seed ^ Math.imul(Math.trunc(seed / 4294967296), 0x9E3779B1)) >>> 0;
@@ -198,14 +207,19 @@ function createSeededTown(seed, biome) {
   });
 
   candidates.west.sort(function (a, b) { return a.priority - b.priority; });
-  candidates.west.some(function (lot) {
-    var house = stampTownHouse(market, size, lot.row, lot.col, lot.direction, buildable,
-      { backDoor: true });
-    if (!house) return false;
-    market.floors.filter(function (floor) { return floor.buildingId === house.id; })
-      .forEach(function (floor) { grid.getTile(floor.row, floor.col).terrain = TERRAIN.DIRT_PATH; });
-    return true;
-  });
+  candidates.east.sort(function (a, b) { return a.priority - b.priority; });
+  var houseLots = candidates.west.concat(candidates.east);
+  function placeHouse(lots,typeId) {
+    return lots.some(function (lot) {
+      var house = stampTownHouse(market, size, lot.row, lot.col, lot.direction, buildable,
+        { typeId: typeId, backDoor: true, closedDoors: true });
+      if (!house) return false;
+      market.floors.filter(function (floor) { return floor.buildingId === house.id; })
+        .forEach(function (floor) { grid.getTile(floor.row, floor.col).terrain = TERRAIN.DIRT_PATH; });
+      return true;
+    });
+  }
+  if (!placeHouse(houseLots,'two-room-cottage')) placeHouse(houseLots,'house');
 
   ['west', 'east'].forEach(function (bank) {
     var placed = 0;
@@ -215,7 +229,7 @@ function createSeededTown(seed, biome) {
       var backDoor = backTile && buildable(backTile.row, backTile.col) && !roadCells.has(backTile) &&
         (placed === 0 || sample(0, 1) === 1);
       if (stampTownBuilding(market, size, lot.row, lot.col, lot.direction, buildable,
-        { backDoor: backDoor, fence: placed % 2 === 0 })) {
+        { backDoor: backDoor, fence: placed % 2 === 0, closedDoors: true })) {
         grid.getTile(lot.row, lot.col).terrain = TERRAIN.DIRT_PATH;
         if (placed === 0) {
           market.loot.push({ id: 'town-' + bank + '-potion', row: lot.row, col: lot.col, item: 'healing-potion' });
@@ -232,6 +246,9 @@ function createSeededTown(seed, biome) {
     id: stall.id + '-vendor', name: index === 0 ? 'Luna' : 'Market vendor',
     row: stall.row, col: stall.col, refuge: [westRow, index === 0 ? 3 : 4],
   }));
+  if (options.upperFloor && market.buildings?.length) {
+    addHouseUpperFloor(grid,market,market.buildings[0]);
+  }
   attachMarketTerrain(grid, market);
   return grid;
 }
@@ -259,6 +276,10 @@ const BUILDING_TYPES = {
     { id: 'ground', heightMm: 0, rooms: ['Hall', 'Side room'] },
     { id: 'upper', heightMm: 50, access: 'stairs', rooms: ['Landing', 'Bedroom'] },
   ] },
+  'two-room-cottage': { name: 'Two-room cottage', width: 5, depth: 4, cutaway: true, levels: [
+    { id: 'ground', heightMm: 0, rooms: ['Hall', 'Side room'] },
+    { id: 'upper', heightMm: 50, access: 'stairs', rooms: ['Bedroom'] },
+  ] },
   keep: { name: 'Royal keep', width: 5, depth: 3, levels: [
     { id: 'ground', heightMm: 0, rooms: ['Great hall', 'Great chamber', 'Chapel', 'Kitchen', 'Pantry'] },
     { id: 'gallery', heightMm: 56, access: 'stairs', rooms: ['Raised gallery'] },
@@ -267,10 +288,12 @@ const BUILDING_TYPES = {
 
 function stampTownHouse(market, size, row, col, facing, isWalkable, options = {}) {
   if (!Number.isInteger(row) || !Number.isInteger(col)) return null;
-  var typeId = options.royalKeep ? 'keep' : 'house';
+  var typeId = options.royalKeep ? 'keep' : options.typeId || 'house';
   var definition = BUILDING_TYPES[typeId];
+  if (!definition || typeId === 'cottage') return null;
   var halfWidth = (definition.width - 1) / 2;
   var depthCount = definition.depth;
+  var largeCottage = typeId === 'two-room-cottage';
   var roadSquares = new Set(market.roads.map(function (p) { return p.row + ',' + p.col; }));
   var occupied = new Set((market.floors || []).map(function (p) { return p.row + ',' + p.col; }));
   market.features.forEach(function (feature) {
@@ -311,6 +334,7 @@ function stampTownHouse(market, size, row, col, facing, isWalkable, options = {}
     var centerOffset = (depthCount - 1) / 2;
     var building = { id: id, typeId: typeId, row: row - dr * centerOffset, col: col - dc * centerOffset, direction: direction,
       entrance: { row: row, col: col, direction: direction } };
+    if (largeCottage) Object.assign(building,{width:definition.width,depth:depthCount,cutaway:definition.cutaway});
     if (options.royalKeep) Object.assign(building, { style: 'royal-keep', width: halfWidth * 2 + 1, depth: depthCount });
     (market.buildings ||= []).push(building);
     var bySquare = new Map(cells.map(function (p) { return [p.row + ',' + p.col, p]; }));
@@ -320,11 +344,16 @@ function stampTownHouse(market, size, row, col, facing, isWalkable, options = {}
         furnished: (cell.across === -1 && cell.depth === 1) || (cell.across === 1 && cell.depth === 1),
         ...(cell.across === 0 && cell.depth === 0 ? { doorDirection: direction } : {}) };
     }));
-    if (typeId === 'house') {
+    if (typeId === 'house' || largeCottage) {
       var sideRoom = cells.find(cell => cell.depth === 1 && cell.across === 1);
       (market.furnishings ||= []).push({
         asset: 'oak-sideboard', row: sideRoom.row, col: sideRoom.col, yMm: 14,
       });
+    }
+    if (largeCottage) {
+      var chest = cells.find(cell => cell.depth === 2 && cell.across === 1);
+      (market.loot ||= []).push({id:id + '-chest',name:'Supply chest',row:chest.row,col:chest.col,
+        item:'healing-potion',chest:true,locked:true,lockDC:12,buildingId:id});
     }
     cells.forEach(function (cell) {
       MARKET_DIRECTIONS.forEach(function ([rr, cc], edge) {
@@ -339,6 +368,9 @@ function stampTownHouse(market, size, row, col, facing, isWalkable, options = {}
           buildingId: id, row: cell.row, col: cell.col, direction: edge, kind: kind,
           material: options.royalKeep ? 'stone' : 'masonry',
           hp: (kind === 'wall' ? 2 : 1) * (options.royalKeep ? 2 : 1), marked: !other,
+          ...((largeCottage || options.closedDoors) && kind === 'door' ? {closed:!!options.closedDoors,
+            name:front ? 'Front door' : rear ? 'Rear door' : 'Interior door'} : {}),
+          ...(largeCottage && kind === 'window' ? {shuttered:false} : {}),
           ...(options.royalKeep ? { style: 'castle' } : {}) });
       });
     });
@@ -352,6 +384,99 @@ function stampTownHouse(market, size, row, col, facing, isWalkable, options = {}
     return building;
   }
   return null;
+}
+
+function addHouseUpperFloor(grid,market,house) {
+  const upper = BUILDING_TYPES[house.typeId]?.levels.find(level => level.id === 'upper');
+  if (!upper) return;
+  const [dr,dc] = MARKET_DIRECTIONS[house.direction];
+  const ground = market.floors.filter(floor => floor.buildingId === house.id);
+  const side = ground.filter(floor => floor.room === 'Side room');
+  const hall = [house.entrance.row - dr,house.entrance.col - dc];
+  const landing = [hall[0] - dc,hall[1] + dr];
+  const groundSize = grid.size;
+  const groundCells = grid.tiles.flat().filter(tile => tile.terrain !== TERRAIN.VOID).map(tile => [tile.row,tile.col]);
+  const minRow = Math.min(...side.map(floor => floor.row));
+  const maxRow = Math.max(...side.map(floor => floor.row));
+  const storageOffset = groundSize + 1 - minRow;
+  const size = maxRow + storageOffset + 1;
+  grid.tiles = Array.from({length:size},(_,row) => Array.from({length:size},(_,col) =>
+    grid.tiles[row]?.[col] || new Tile(row,col,TERRAIN.VOID)));
+  grid.size = size;
+  market.groundSize = groundSize;
+  // These rows store an independent floor, while the area offset stacks it over the house.
+  const upstairs = side.map(floor => [floor.row + storageOffset,floor.col]);
+  const upstairsKeys = new Set(upstairs.map(cell => cell.join(',')));
+  (market.areas ||= []).push({name:'Ground floor',cells:groundCells},
+    {name:'Cottage upper floor',cells:upstairs,offset:[0,-storageOffset,1],surfaceHeightMm:upper.heightMm});
+  (market.links ||= []).push({name:'Cottage stairs',kind:upper.access,
+    ends:[hall,[landing[0] + storageOffset,landing[1]]]});
+  house.cutaway = true;
+  upstairs.forEach(([row,col]) => {
+    grid.getTile(row,col).terrain = TERRAIN.STONE_FLOOR;
+    market.floors.push({row,col,roof:false,furnished:false,buildingId:house.id,room:upper.rooms.at(-1)});
+    MARKET_DIRECTIONS.forEach(([rr,cc],direction) => {
+      if (upstairsKeys.has([row + rr,col + cc].join(','))) return;
+      if (row === landing[0] + storageOffset && col === landing[1] && rr === dc && cc === -dr) return;
+      const window = direction === (house.direction + 2) % 4;
+      market.features.push({id:house.id + '-upper-' + row + '-' + col + '-' + direction,
+        row,col,direction,kind:window ? 'window' : 'wall',
+        material:'masonry',hp:window ? 1 : 2,marked:true});
+    });
+  });
+}
+
+function createCottageGrid(options = {}) {
+  var size = 12;
+  var grid = new Grid(size);
+  grid.tiles = Array.from({length:size}, (_, row) => Array.from({length:size}, (_, col) =>
+    new Tile(row,col,row === 3 ? TERRAIN.COBBLESTONE_ROAD : TERRAIN.GRASS)));
+  var market = {roads:[],floors:[],features:[],buildings:[],furnishings:[],loot:[]};
+  for (var col = 0; col < size; col++) market.roads.push({row:3,col,layout:'straight',rotation:1});
+  const house = stampTownHouse(market,size,4,5,0,() => true,{typeId:'two-room-cottage',backDoor:true,closedDoors:true});
+  market.floors.forEach(floor => { grid.getTile(floor.row,floor.col).terrain = TERRAIN.STONE_FLOOR; });
+  grid.playerSpawns = [{row:3,col:5}];
+  grid.enemySpawns = [{row:8,col:7}];
+  if (options.upperFloor) addHouseUpperFloor(grid,market,house);
+  attachMarketTerrain(grid,market);
+  return grid;
+}
+
+function placeWindowEdge(scenario,row,col,direction,opening,shuttered) {
+  const offset = MARKET_DIRECTIONS[direction];
+  if (![row,col,direction].every(Number.isInteger) || !offset || !['ordinary','arrow-slit','noble'].includes(opening)) return null;
+  const [dr,dc] = offset;
+  const opposite = [row + dr,col + dc];
+  const terrain = ([r,c]) => TERRAIN[scenario.terrain[r]?.[c]?.toUpperCase()];
+  if (!terrain([row,col])?.passable || !terrain(opposite)?.passable) return null;
+  const market = scenario.market ||= {roads:[],floors:[],features:[],loot:[]};
+  const areaAt = (r,c) => (market.areas || []).find(area => area.cells.some(cell => cell[0] === r && cell[1] === c));
+  if (areaAt(row,col) !== areaAt(...opposite)) return null;
+  const features = market.features ||= [];
+  const edge = features.find(feature => MARKET_DIRECTIONS[feature.direction] &&
+    ((feature.row === row && feature.col === col && feature.direction === direction) ||
+     (feature.row === opposite[0] && feature.col === opposite[1] && feature.direction === (direction + 2) % 4)));
+  if (edge && !['wall','window'].includes(edge.kind)) return null;
+  const window = edge || {id:'window-' + row + '-' + col + '-' + direction,row,col,direction,material:'masonry',marked:true};
+  Object.assign(window,{kind:'window',opening,hp:1,maxHp:1});
+  if (opening === 'arrow-slit') delete window.shuttered;
+  else window.shuttered = Boolean(shuttered);
+  if (!edge) features.push(window);
+  return window;
+}
+
+function createWindowDrillGrid() {
+  const grid = createCottageGrid();
+  const examples = [[7,6,'ordinary'],[7,7,'arrow-slit'],[7,4,'noble']];
+  for (const [row,col,opening] of examples) {
+    const edge = grid.edgeFeatures.get(gridEdgeKey(row,col,row + 1,col)).find(feature => feature.kind === 'window');
+    edge.opening = opening;
+    if (opening === 'arrow-slit') delete edge.shuttered;
+    else edge.shuttered = opening === 'noble';
+  }
+  grid.playerSpawns = [{row:8,col:6}];
+  grid.enemySpawns = [{row:7,col:6}];
+  return grid;
 }
 
 function stampTownBuilding(market, size, row, col, doorDirection=null, isWalkable=() => true, options={}) {
@@ -385,7 +510,9 @@ function stampTownBuilding(market, size, row, col, doorDirection=null, isWalkabl
     var direction = (doorDirection + index + 1) % 4;
     market.features.push({ id: 'brick-' + row + '-' + col + '-' + direction,
       row: row, col: col, direction: direction, kind: kind, material: 'brick',
-      hp: kind === 'wall' ? 2 : 1 });
+      hp: kind === 'wall' ? 2 : 1,
+      ...(options.closedDoors && kind === 'door' ? {closed:true} : {}),
+      ...(options.closedDoors && kind === 'window' ? {shuttered:false} : {}) });
   });
   if (options.fence) {
     // Try the front yard, then either side yard. Keep road edges clear.
@@ -423,9 +550,10 @@ var HILLSIDE_AREA_OFFSETS = new Map([
   ['Cave', [0, 0, -1]]
 ]);
 
-function createHillsideGrid() {
+function createHillsideGrid(variant) {
   var grid = new Grid(12);
   var market = { roads: [], floors: [], features: [], loot: [], areas: [], links: [], losses: {} };
+  market.variant = variant || 'default';
   var outdoor = [];
   for (var row = 1; row <= 6; row++) {
     for (var col = 1; col <= 6; col++) outdoor.push([row, col]);
@@ -451,6 +579,11 @@ function createHillsideGrid() {
     }
   }
   [[1,1],[2,6],[3,6]].forEach(function ([r, c]) { grid.tiles[r][c].terrain = TERRAIN.FOREST; });
+  if (variant === 'prologue') {
+    [[1,2],[2,1],[2,5],[3,1],[3,6],[4,1]].forEach(function ([r,c]) {
+      grid.tiles[r][c].terrain = TERRAIN.FOREST;
+    });
+  }
   [[6,1],[6,3],[6,4],[6,5],[6,6]].forEach(function ([r, c]) {
     grid.tiles[r][c].terrain = TERRAIN.MOUNTAIN;
   });
@@ -462,7 +595,7 @@ function createHillsideGrid() {
   function edge(row, col, direction, kind, details) {
     market.features.push(Object.assign({ id: 'hillside-' + row + '-' + col + '-' + direction,
       row: row, col: col, direction: direction, kind: kind, material: 'brick',
-      hp: kind === 'wall' ? 2 : 1 }, details));
+      hp: materialEdgeHp((details && details.material) || 'brick', kind) }, details));
   }
   function perimeter(cells, openings, material) {
     var footprint = new Set(cells.map(function (cell) { return cell.join(','); }));
@@ -514,6 +647,30 @@ function createHillsideGrid() {
   grid.playerSpawns = [{ row: 5, col: 3 }];
   grid.enemySpawns = [{ row: 10, col: 5 }];
   attachMarketTerrain(grid, market);
+  return grid;
+}
+
+function createPrologueRuinGrid() {
+  var grid = createHillsideGrid('prologue');
+  var niche = grid.market.features.find(feature => feature.name === 'Pantry door');
+  niche.name = 'Stillbell niche';
+  niche.hidden = true;
+  grid.market.loot = [
+    { id: 'ruin-tools', row: 4, col: 3, item: 'lockpick-kit' },
+    { id: 'stillbell-niche', row: 4, col: 4, item: 'stillbell' }
+  ];
+  grid.enemySpawns = [{ row: 1, col: 4 }, { row: 2, col: 4 }];
+  return grid;
+}
+
+function createAlderbrookGrid() {
+  var grid = createSeededTown(86);
+  var occupied = grid.playerSpawns.concat(grid.enemySpawns);
+  var road = grid.market.roads.find(entry => !entry.bridge &&
+    !occupied.some(spawn => spawn.row === entry.row && spawn.col === entry.col) &&
+    grid.findPath(grid.playerSpawns[0].row, grid.playerSpawns[0].col, entry.row, entry.col));
+  grid.market.civilians = [{ id: 'survivor-tomas', name: 'Tomas',
+    row: road.row, col: road.col, refuge: [grid.playerSpawns[0].row, grid.playerSpawns[0].col], escort: true }];
   return grid;
 }
 
@@ -702,6 +859,7 @@ function marketItemAsset(item) {
 
 function attachMarketTerrain(grid, market) {
   if (!market) return;
+  market.losses ||= {};
   grid.market = market;
   var collapsedDecks = new Set();
   (market.buildings || []).filter(function (house) { return house.roofCollapsed; })
@@ -816,6 +974,24 @@ function describeImpact(grid, impact, force = 1) {
     return { id: feature.id, hp: Math.max(0, feature.hp - force) };
   });
   return { impact: { row: impact.row, col: impact.col }, changes: changes };
+}
+
+function fireballImpactForce(damage) {
+  return Math.min(2, Math.max(1, Math.ceil(damage / 12)));
+}
+
+function removeMarketRoofDeck(grid, house) {
+  return (house.roofCells || []).map(function ([row, col]) {
+    var tile = grid.getTile(row, col);
+    tile.terrain = TERRAIN.VOID;
+    (grid.passages.get(tile) || []).forEach(function (linked) {
+      grid.passages.delete(linked);
+      delete linked.passageName;
+    });
+    grid.passages.delete(tile);
+    delete tile.passageName;
+    return tile;
+  });
 }
 
 function fireCanBurn(grid, tile) {

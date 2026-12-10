@@ -19,13 +19,11 @@ test('terrain materials blend verges, textured ridges, and readable tree canopie
     vertexData.push({ mesh, uvs: Array.from(this.uvs || []) });
     return applyToMesh.call(this, mesh, ...args);
   };
-  const context = vm.createContext({ BABYLON, scene, stone, roadTop, vertexData, assert });
+  const context = vm.createContext({ BABYLON, scene, stone, roadTop, roadSurfaceMaterial: () => roadTop, stageFluid: () => false, vertexData, assert });
   try {
     vm.runInContext(source + `
       castleStoneMaterialTextures = () => stone;
       roomWoodTexture = () => null;
-      roadSurfaceMaterial = () => roadTop;
-      stageFluid = () => false;
 
       const materials = new Map();
       const verge = marketModelMaterial(scene, materials, 'road-straight', 'road-verge');
@@ -51,11 +49,14 @@ test('terrain materials blend verges, textured ridges, and readable tree canopie
       const tree = buildStageTrees(scene, new BABYLON.Vector3(0, 0, 0), 1);
       const canopy = tree.filter(mesh => mesh.name === 'tree-canopy');
       assert.equal(canopy.length, 5);
-      assert.deepEqual([canopy[0].material.emissiveColor.r, canopy[0].material.emissiveColor.g,
-        canopy[0].material.emissiveColor.b], [0.035, 0.065, 0.025]);
-      assert.ok(canopy.every(mesh => mesh.material === canopy[0].material));
-      assert.equal(buildStageTrees(scene, new BABYLON.Vector3(1, 0, 0), 1)
-        .find(mesh => mesh.name === 'tree-canopy').material, canopy[0].material);
+      const palette = new Set(canopy.map(mesh => mesh.material));
+      assert.equal(palette.size, 3);
+      for (const leaves of palette) {
+        const {r, g, b} = leaves.emissiveColor;
+        assert.deepEqual([r, g, b], [0.035, 0.065, 0.025]);
+      }
+      const nextTree = buildStageTrees(scene, new BABYLON.Vector3(1, 0, 0), 1);
+      assert.ok(nextTree.filter(mesh => mesh.name === 'tree-canopy').every(mesh => palette.has(mesh.material)));
     `, context);
   } finally {
     BABYLON.VertexData.prototype.applyToMesh = applyToMesh;

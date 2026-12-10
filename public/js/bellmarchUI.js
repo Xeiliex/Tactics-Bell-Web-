@@ -4,6 +4,7 @@ function BellmarchSession(game, scenario, saved) {
   this.game = game;
   this.scenario = scenario;
   this.state = createBellmarchState(scenario,saved);
+  this.resumeParty = Array.isArray(saved?.party);
   this.party = [game.player,...game.allies];
   this.selection = new Set(this.party.map((_,index) => index));
   this.people = new Map();
@@ -12,14 +13,23 @@ function BellmarchSession(game, scenario, saved) {
   this.events = [];
 }
 
-BellmarchSession.prototype.open = function () {
-  this.game.ui.showScreen('screen-bellmarch');
-  this.grid = buildBellmarchGrid(this.scenario,this.state);
+BellmarchSession.prototype.prepareGrid = function (grid = buildBellmarchGrid(this.scenario,this.state)) {
+  this.grid = grid;
   this.people.clear();
   this.routes.clear();
   this.party.forEach((unit,index) => {
-    [unit.gridRow,unit.gridCol] = this.state.party[index];
-    if (unit.isAlive()) this.grid.getTile(unit.gridRow,unit.gridCol).unit = unit;
+    var cell = this.state.party[index];
+    var tile = cell && this.grid.getTile(...cell);
+    if (!tile?.terrain.passable || tile.unit) {
+      var home = this.grid.getTile(...this.state.party[0]) || this.grid.getTile(...this.scenario.district.entry[0]);
+      tile = [home,...this.grid.reachableTiles(home.row,home.col,this.grid.size * this.grid.size)]
+        .find(candidate => candidate.terrain.passable && !candidate.unit);
+    }
+    if (!tile) return;
+    unit.gridRow = tile.row;
+    unit.gridCol = tile.col;
+    this.state.party[index] = [tile.row,tile.col];
+    if (unit.isAlive()) tile.unit = unit;
   });
   this.scenario.district.npcs.forEach(npc => {
     var anchor = this.scenario.district.anchors[bellmarchStop(npc,this.state)];
@@ -35,14 +45,30 @@ BellmarchSession.prototype.open = function () {
     tile.unit = unit;
     this.people.set(npc.id,unit);
   });
-  this.scene = new GameScene();
-  this.scene.init('bellmarch-canvas', {district:true});
-  if (this.scene.engine) {
-    this.scene.renderGrid(this.grid);
-    this.scene.renderUnits(this.party.filter(unit => unit.isAlive()).concat([...this.people.values()]));
-    this.scene.setClickHandler((row,col) => this.clickTile(row,col));
-    this.focus(this.grid.market.marketSquare?.focus || this.state.party[0]);
+};
+
+BellmarchSession.prototype.visibleUnits = function () {
+  return this.party.filter(unit => unit.isAlive()).concat([...this.people.values()]);
+};
+
+BellmarchSession.prototype.openFromLiveScene = function (live) {
+  this.open(live);
+};
+
+BellmarchSession.prototype.open = function (live) {
+  this.game.ui.showScreen('screen-bellmarch',{immediate:!!live});
+  if (live) this.adoptTitleTown(live);
+  else {
+    this.prepareGrid();
+    this.scene = new GameScene();
+    this.scene.init('bellmarch-canvas',{district:true});
+    if (this.scene.engine) {
+      this.scene.renderGrid(this.grid);
+      this.scene.renderUnits(this.visibleUnits(),{hideWeapons:true});
+      this.focus(this.resumeParty ? this.state.party[0] : this.grid.market.marketSquare?.focus || this.state.party[0]);
+    }
   }
+  if (this.scene.engine) this.scene.setClickHandler((row,col) => this.clickTile(row,col));
   this.gateOpen = bellmarchAudienceOpen(this.scenario,this.state);
   this.screen = document.getElementById('screen-bellmarch');
   this.clockRemainder = 0;
@@ -53,10 +79,81 @@ BellmarchSession.prototype.open = function () {
   this.timer = setInterval(() => this.tick(),180);
 };
 
+BellmarchSession.prototype.adoptTitleTown = function ({scene,canvas,preview,orbit,saved}) {
+  this.scene = scene;
+  scene._isBackdrop = false;
+  scene.scene.onBeforeRenderObservable.remove(orbit);
+  var title = document.getElementById('screen-title');
+  var bellmarchCanvas = document.getElementById('bellmarch-canvas');
+  bellmarchCanvas.replaceWith(canvas);
+  canvas.id = 'bellmarch-canvas';
+  canvas.classList.remove('warming-town');
+  canvas.removeAttribute('aria-hidden');
+  canvas.setAttribute('aria-label','Bellmarch district map');
+  title.classList.remove('has-live-town');
+  this.restoreTitleCanvas = () => {
+    canvas.replaceWith(bellmarchCanvas);
+    canvas.id = 'title-bg-canvas';
+    canvas.hidden = true;
+    canvas.removeAttribute('aria-label');
+    canvas.setAttribute('aria-hidden','true');
+    title.prepend(canvas);
+  };
+  for (var unit of preview.visibleUnits()) {
+    var tile = preview.grid.getTile(unit.gridRow,unit.gridCol);
+    if (tile?.unit === unit) tile.unit = null;
+    scene.removeUnit(unit,true);
+  }
+  this.prepareGrid(preview.grid);
+  scene.renderUnits(this.visibleUnits(),{hideWeapons:true});
+  scene.engine.resize();
+  var camera = scene.camera;
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var aim = saved ? this.state.party[0] : this.grid.market.marketSquare.focus;
+  var target = scene.gridToWorld(...aim);
+  if (reduced) {
+    camera.setTarget(target);
+    Object.assign(camera,{radius:12,beta:.72});
+    camera.attachControl(canvas,true);
+    return;
+  }
+  title.classList.add('title-glide');
+  title.classList.remove('hidden');
+  title.style.opacity = '1';
+  title.inert = true;
+  requestAnimationFrame(() => { if (title.classList.contains('title-glide')) title.style.opacity = '0'; });
+  var endFade = () => {
+    title.classList.add('hidden');
+    title.classList.remove('title-glide');
+    title.inert = false;
+    title.style.opacity = '1';
+  };
+  var fadeTimer = setTimeout(endFade,350);
+  var started = performance.now();
+  var from = camera.target.clone(), radius = camera.radius, beta = camera.beta;
+  var glide = scene.scene.onBeforeRenderObservable.add(() => {
+    var progress = Math.min(1,(performance.now()-started)/900);
+    var eased = 1-(1-progress)**3;
+    BABYLON.Vector3.LerpToRef(from,target,eased,camera.target);
+    camera.radius = radius+(12-radius)*eased;
+    camera.beta = beta+(.72-beta)*eased;
+    if (progress === 1) {
+      scene.scene.onBeforeRenderObservable.remove(glide);
+      camera.attachControl(canvas,true);
+    }
+  });
+  scene.scene.onDisposeObservable.addOnce(() => {
+    clearTimeout(fadeTimer);
+    if (title.classList.contains('title-glide')) endFade();
+  });
+};
+
 BellmarchSession.prototype.close = function () {
   clearInterval(this.timer);
   this.timer = null;
   this.scene?.dispose();
+  this.restoreTitleCanvas?.();
+  this.restoreTitleCanvas = null;
   this.scene = null;
   this.audio?.close().catch(() => {});
   this.audio = null;
@@ -88,6 +185,14 @@ BellmarchSession.prototype.bind = function () {
     this.selection = new Set(this.party.flatMap((unit,index) => unit.isAlive() ? [index] : []));
     this.renderParty();
   };
+  find('bellmarch-camp').onclick = event => {
+    var party = find('bellmarch-camp-party');
+    party.hidden = !party.hidden;
+    event.currentTarget.setAttribute('aria-expanded',String(!party.hidden));
+  };
+  find('bellmarch-camp-party').querySelectorAll('[data-camp-npc]').forEach(button => {
+    button.onclick = () => this.talkAtCamp(button.dataset.campNpc);
+  });
   find('bellmarch-save').onclick = () => {
     if (this.returnToEditor) this.message('Editor playtest progress stays in this session.');
     else { this.game.saveProgress(); this.message('Bellmarch progress saved.'); }
@@ -98,8 +203,28 @@ BellmarchSession.prototype.bind = function () {
     returnToEditor?.();
   };
   find('bellmarch-interact').onclick = () => this.interact();
+  find('bellmarch-operate-opening').onclick = () => {
+    const id = find('bellmarch-opening').value;
+    const opening = this.nearbyOpenings().find(feature => feature.id === id);
+    if (!opening || this.paused || this.routes.size) return;
+    const state = opening.kind === 'door' ? 'closed' : 'shuttered';
+    opening[state] = !opening[state];
+    (this.state.features[opening.id] ||= {})[state] = opening[state];
+    this.scene.renderMarketFeatures?.(this.grid,[opening.id]);
+    this.message((opening.kind === 'door' ? 'Door' : 'Shutters') + (opening[state] ? ' closed.' : ' opened.'));
+    this.refresh();
+  };
   find('bellmarch-shop').onclick = () => {
     if (!this.shopAvailable()) return;
+    this.paused = true;
+    this.game.visitSupplyShop(() => {
+      this.game.ui.showScreen('screen-bellmarch');
+      this.paused = false;
+      this.lastTick = performance.now();
+      this.refresh();
+    });
+  };
+  find('bellmarch-camp-supplies').onclick = () => {
     this.paused = true;
     this.game.visitSupplyShop(() => {
       this.game.ui.showScreen('screen-bellmarch');
@@ -137,6 +262,18 @@ BellmarchSession.prototype.renderParty = function () {
   }));
 };
 
+BellmarchSession.prototype.talkAtCamp = function (npcId) {
+  if (this.paused || !this.game.npc || !this.game.npc.getNPC(npcId)) return;
+  this.paused = true;
+  this.armBell();
+  showNPCDialogue(this.game.ui,this.game.npc,npcId,() => {
+    this.game.ui.showScreen('screen-bellmarch');
+    this.paused = false;
+    this.lastTick = performance.now();
+    this.refresh();
+  });
+};
+
 BellmarchSession.prototype.clickTile = function (row,col) {
   var unit = this.grid.getTile(row,col)?.unit;
   var member = this.party.indexOf(unit);
@@ -153,8 +290,27 @@ BellmarchSession.prototype.clickTile = function (row,col) {
       return;
     }
     this.message(npc.name + ' · ' + this.scenario.district.anchors[bellmarchStop(npc,this.state)].name);
+    if (npc.id === 'merchant-luna' && this.game.bellmarchStakesKnown) {
+      var tomas = this.game.npc.getNPCState('survivor-tomas');
+      this.message(tomas?.saved ? 'Luna · Tomas made it here. He told me what happened at Alderbrook.' :
+        'Luna · We heard about the fire at Alderbrook. I am sorry.');
+    } else if (npc.id === 'survivor-tomas') {
+      this.message('Tomas · You got me out of Alderbrook. I will not forget it.');
+    }
     if (this.questNode().npc === npc.id && this.near(this.scenario.district.anchors[this.questNode().anchor]?.cell)) {
       this.interact();
+    } else if (!this.returnToEditor && typeof showNPCDialogue === 'function' && this.game.npc?.isNPCAlive(npc.id)) {
+      const prior = new Set(this.game.rumors?.saveState() || []);
+      this.paused = true;
+      showNPCDialogue(this.game.ui,this.game.npc,npc.id,() => {
+        this.game.ui.showScreen('screen-bellmarch');
+        this.paused = false;
+        this.lastTick = performance.now();
+        for (const rumor of this.game.rumors?.getVisibleRumorsForLocation() || []) {
+          if (!prior.has(rumor.id)) this.message(rumor.text);
+        }
+        this.refresh();
+      });
     } else if (npc.habitLine && bellmarchStop(npc,this.state) === npc.schedule.at(-2)?.anchor) {
       this.message(npc.name + ' · ' + npc.habitLine);
     }
@@ -302,6 +458,17 @@ BellmarchSession.prototype.shopAvailable = function () {
     bellmarchAt([luna.gridRow,luna.gridCol],market) && this.near(market,false);
 };
 
+BellmarchSession.prototype.nearbyOpenings = function () {
+  return this.grid.market.features.filter(feature => {
+    if (feature.hp <= 0 || !(feature.kind === 'door' && !feature.locked && typeof feature.closed === 'boolean' ||
+        feature.kind === 'window' && typeof feature.shuttered === 'boolean')) return false;
+    const [dr,dc] = MARKET_DIRECTIONS[feature.direction];
+    return this.party.some(unit => unit.isAlive() && (
+      unit.gridRow === feature.row && unit.gridCol === feature.col ||
+      unit.gridRow === feature.row + dr && unit.gridCol === feature.col + dc));
+  });
+};
+
 BellmarchSession.prototype.message = function (message) {
   var line = bellmarchTime(this.state.minute) + ' · ' + message;
   if (this.events.at(-1) === line) return;
@@ -341,7 +508,21 @@ BellmarchSession.prototype.refresh = function () {
     (node.expires === undefined ? '' : ' · Deadline day ' + (Math.floor(node.expires / BELLMARCH_DAY) + 1) +
       ' at ' + bellmarchTime(node.expires)) : node.text;
   if (find('bellmarch-journal').textContent !== text) find('bellmarch-journal').textContent = text;
-  find('bellmarch-interact').disabled = this.paused || !anchor || !ready || !this.near(anchor.cell);
+  find('bellmarch-interact').disabled = this.paused || !(this.watchDeskFallback() ||
+    anchor && ready && this.near(anchor.cell));
+  const openings = this.nearbyOpenings();
+  const picker = find('bellmarch-opening');
+  const signature = openings.map(feature => feature.id + ':' + (feature.kind === 'door' ? feature.closed : feature.shuttered)).join('|');
+  if (picker.dataset.openings !== signature) {
+    const previous = picker.value;
+    picker.replaceChildren(...openings.map(feature => new Option(
+      ((feature.kind === 'door' ? feature.closed : feature.shuttered) ? 'Open ' : 'Close ') +
+      (feature.kind === 'door' ? 'door' : 'shutters') + ' · ' + feature.row + ', ' + feature.col,feature.id)));
+    if (openings.some(feature => feature.id === previous)) picker.value = previous;
+    picker.dataset.openings = signature;
+  }
+  picker.hidden = find('bellmarch-operate-opening').hidden = !openings.length;
+  find('bellmarch-operate-opening').disabled = this.paused || this.routes.size > 0;
   find('bellmarch-shop').hidden = !this.shopAvailable();
   find('bellmarch-wait').disabled = !!this.routes.size || this.paused;
   var disturbance = this.scenario.district.anchors.disturbance?.cell;
@@ -349,7 +530,20 @@ BellmarchSession.prototype.refresh = function () {
   find('bellmarch-story').hidden = !this.game.story || node.id !== 'complete';
 };
 
+BellmarchSession.prototype.watchDeskFallback = function () {
+  return this.game.npc?.getQuest('dusk-audience')?.fallbackActive &&
+    ['market-lead','archive-record'].includes(this.state.node) &&
+    this.scenario.district.quest.nodes.some(node => node.id === 'dusk-gate') &&
+    this.near(this.scenario.district.anchors.watch?.cell);
+};
+
 BellmarchSession.prototype.interact = function () {
+  if (this.watchDeskFallback()) {
+    this.state.node = 'dusk-gate';
+    this.message('The Watch Station desk holds a note. The estate audience gate opens from 18:00 to 20:00.');
+    this.refresh();
+    return;
+  }
   var node = this.questNode(), anchor = this.scenario.district.anchors[node.anchor];
   if (!anchor || !this.near(anchor.cell) || !bellmarchQuestReady(node,this.state)) return;
   var speaker = this.people.get(node.npc);
