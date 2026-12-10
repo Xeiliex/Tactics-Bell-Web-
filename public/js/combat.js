@@ -839,11 +839,7 @@ Combat.prototype.adjacentLocks = function (unit) {
 };
 
 Combat.prototype.lockAccess = function (unit, door) {
-  var inventory = unit.inventory || [];
-  var training = CLASSES[unit.classId] && CLASSES[unit.classId].lockpickBonus;
-  if (door.keyId && inventory.includes('key:' + door.keyId)) return { key: true };
-  if (training || inventory.includes('lockpick-kit')) return { bonus: training || 0 };
-  return null;
+  return marketLockAccess(unit, door);
 };
 
 Combat.prototype.tryLock = function (unit, doorId, remote, remoteRoll) {
@@ -1321,7 +1317,7 @@ Combat.prototype._applyDirectFireball = function (attacker, target, result) {
         this.harmCivilian(nearby.unit, 6, side);
       }
     });
-    this._damageTerrain(describeImpact(this.grid, tile, Math.min(2, Math.max(1, Math.ceil(result.damage / 12)))), side);
+    this._damageTerrain(describeImpact(this.grid, tile, fireballImpactForce(result.damage)), side);
   }
 };
 
@@ -1337,17 +1333,9 @@ Combat.prototype._damageTerrain = function (outcome, side) {
   this.scene.renderMarketFeatures(this.grid, change.affected);
   var falls = [];
   change.collapsed.forEach(house => {
-    (house.roofCells || []).forEach(([row, col]) => {
-      var tile = this.grid.getTile(row, col);
+    removeMarketRoofDeck(this.grid, house).forEach(tile => {
       var unit = tile.unit;
       tile.unit = null;
-      tile.terrain = TERRAIN.VOID;
-      (this.grid.passages.get(tile) || []).forEach(linked => {
-        this.grid.passages.delete(linked);
-        delete linked.passageName;
-      });
-      this.grid.passages.delete(tile);
-      delete tile.passageName;
       if (tile.fire) {
         tile.fire = null;
         this.scene.renderTileHazard?.(tile);
