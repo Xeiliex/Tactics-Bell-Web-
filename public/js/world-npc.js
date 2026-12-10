@@ -583,6 +583,7 @@ NPCManager.prototype.markNPCDead = function (npcId, cause) {
   state.saved = false;
   state.dead = true;
   state.deathCause = cause || 'unknown';
+  state.cause = cause;
   return true;
 };
 

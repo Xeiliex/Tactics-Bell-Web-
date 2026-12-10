@@ -283,7 +283,7 @@ StoryManager.prototype._playOpeningCutscene = function () {
  * Called instead of the regular onVictory when story mode is active.
  * @param {number} expGained
  */
-StoryManager.prototype.onBattleVictory = function (expGained) {
+StoryManager.prototype.onBattleVictory = function (expGained, loot) {
   var self    = this;
   var game    = this.game;
   var chapter = this._currentChapter();
@@ -309,20 +309,25 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
   };
 
   doLevelUp(function () {
-    doClosingCutscene(function () {
+    game.ui.showVictoryScreen(game.stage, expGained, 0, function () {
+      doClosingCutscene(function () {
       var skipShop = !!(chapter && chapter.skipShopAfter);
       self._chapterIdx++;
       var nextChapter = STORY_CHAPTERS[self._chapterIdx];
 
+      if (self._chapterIdx === 3) {
+        self._battleEventsUsed = {};
+        game.bellmarchStakesKnown = true;
+        game.stage++;
+        game.enterStoryBellmarch();
+        game.saveProgress();
+        return;
+      }
       if (nextChapter) {
         self._battleEventsUsed = {};
         var launchNext = function () {
           game.stage++;
-          if (nextChapter.id === 3) {
-            game.bellmarchStakesKnown = true;
-            game.enterStoryBellmarch();
-            return;
-          }
+          game.saveProgress();
           game.ui.playCutscene(nextChapter.title, self._resolveLines(nextChapter.opening), function () {
             game.startBattle(false);
           });
@@ -342,7 +347,8 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
           game.onBackToTitle();
         });
       }
-    });
+      });
+    }, null, game.onBackToTitle, null, loot);
   });
 };
 

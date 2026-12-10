@@ -24,6 +24,26 @@ function transferSupply(from, to, item) {
   return true;
 }
 
+function equipInventoryItem(game, unit, itemId) {
+  var item = game.loot && game.loot.getItem(itemId);
+  var index = unit.inventory.indexOf(itemId);
+  if (!item || !item.slot || index < 0) return false;
+  if (unit.equipped[item.slot]) unit.inventory.push(unit.equipped[item.slot]);
+  unit.inventory.splice(index, 1);
+  unit.equipped[item.slot] = itemId;
+  unit.loot = game.loot;
+  unit._buildStats();
+  return true;
+}
+
+function unequipInventoryItem(game, unit, slot) {
+  if (!unit.equipped[slot]) return false;
+  unit.inventory.push(unit.equipped[slot]);
+  delete unit.equipped[slot];
+  unit._buildStats();
+  return true;
+}
+
 function showSupplyShop(game, onClose) {
   var screen = document.getElementById('screen-npc-dialogue');
   var choices = screen.querySelector('[data-npc-choices]');
@@ -58,10 +78,19 @@ function showSupplyShop(game, onClose) {
       button('Buy ' + worldItemName(item) + ' · ' + offer.price + ' gold · ' + stock + ' left',
         () => { buySupply(game, unit, item); render(); }, stock < 1 || game.gold < offer.price);
     });
-    for (var item of new Set(unit.inventory)) {
+    for (let item of new Set(unit.inventory)) {
       button('Stash ' + worldItemName(item), () => { transferSupply(unit.inventory, game.stash, item); render(); });
+      var gear = game.loot && game.loot.getItem(item);
+      if (gear && gear.slot) {
+        button('Equip ' + gear.name, () => { equipInventoryItem(game, unit, item); render(); });
+      }
     }
-    for (var item of new Set(game.stash)) {
+    Object.keys(unit.equipped).forEach(slot => {
+      var gear = game.loot && game.loot.getItem(unit.equipped[slot]);
+      button('Unequip ' + (gear ? gear.name : unit.equipped[slot]),
+        () => { unequipInventoryItem(game, unit, slot); render(); });
+    });
+    for (let item of new Set(game.stash)) {
       button('Withdraw ' + worldItemName(item), () => { transferSupply(game.stash, unit.inventory, item); render(); });
     }
     button('Leave shop', onClose);
