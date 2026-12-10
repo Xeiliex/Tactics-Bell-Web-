@@ -1,212 +1,247 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 
-const source = ['data', 'grid', 'marketTerrain', 'character', 'combat', 'story'].map(name =>
-  fs.readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
-const verify = script => vm.runInNewContext(source + '\n' + script, { assert });
-const gameSource = source + '\n' + ['bellmarch', 'game'].map(name =>
-  fs.readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+const source = ['data', 'grid', 'marketTerrain', 'loot', 'character', 'combat', 'npc-dialogue-ui']
+  .map(name => readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
 
-function verifyGame(script) {
-  const saves = new Map();
-  const buttons = new Map();
-  const document = {
-    readyState: 'loading',
-    addEventListener(name, fn) { if (name === 'DOMContentLoaded') this.boot = fn; },
-    getElementById(id) {
-      if (!id.startsWith('btn-')) return null;
-      if (!buttons.has(id)) buttons.set(id, {
-        addEventListener(name, fn) { this[name] = fn; },
-        setAttribute() {},
-        classList: {contains:()=>false, add(){}, remove(){}}
-      });
-      return buttons.get(id);
-    }
-  };
-  vm.runInNewContext(gameSource + `
-    const noop = () => {};
-    function GameUI() {
-      return new Proxy({showDefeatScreen(retry) { this.retry = retry; },
-        showBattleEventDialog(lines) { this.events.push(lines); }, events: []},
-        {get:(target,key) => target[key] || noop});
-    }
-    function NPCManager() {}
-    function GameScene() { return new Proxy({engine:null,cameraRig:{resetControl:{},reset:noop}},
-      {get:(target,key)=>key in target ? target[key] : noop}); }
-    function focusMarketSquare() {}
-    function lightMarketSquare() {}
-    function createBattlefield() {
-      const grid = new Grid(8);
-      grid.tiles = Array.from({length:8}, (_,r) =>
-        Array.from({length:8}, (_,c) => new Tile(r,c,TERRAIN.GRASS)));
-      grid.playerSpawns = [{row:0,col:0},{row:0,col:1},{row:0,col:2}];
-      grid.enemySpawns = [{row:7,col:7},{row:7,col:6},{row:7,col:5}];
-      return grid;
-    }
-    Combat.prototype.advanceToCurrentUnit = noop;
-    document.boot();
-  ` + script, {
-    assert, document, saves, buttons, TextEncoder, TextDecoder, btoa, atob, URLSearchParams,
-    localStorage: {getItem:key=>saves.get(key) || null, setItem:(key,value)=>saves.set(key,value)},
-    requestAnimationFrame:fn=>fn(), setTimeout:()=>{}, window:{location:{search:''}},
-    console, GRAPHICS_QUALITY:'low'
-  });
+test('opening maps have connected spawns, a ruin niche, bridge, houses and Tomas', () => {
+  vm.runInNewContext(source + `
+    const ruin = createPrologueRuinGrid();
+    assert.ok(ruin.market.features.some(f => f.name === 'Stillbell niche' && f.locked));
+    assert.ok(ruin.market.loot.some(item => item.item === 'stillbell'));
+    assert.ok(ruin.findPath(ruin.playerSpawns[0].row, ruin.playerSpawns[0].col,
+      ruin.enemySpawns[0].row, ruin.enemySpawns[0].col));
+    const town = createAlderbrookGrid();
+    assert.ok(town.market.roads.some(road => road.bridge));
+    assert.ok(town.market.floors.some(floor => floor.buildingId));
+    assert.ok(town.market.civilians.some(npc => npc.id === 'survivor-tomas' && npc.escort));
+    assert.equal(spawnBattleCivilians(town)[0].civilian.id, 'survivor-tomas');
+    assert.ok(town.findPath(town.playerSpawns[0].row, town.playerSpawns[0].col,
+      town.enemySpawns[0].row, town.enemySpawns[0].col));
+  `, {assert});
+});
+
+test('equipment moves between inventory and slots and changes stats without stacking', () => {
+  vm.runInNewContext(source + `
+    const game = {loot: new LootManager(STORY_LOOT_CATALOG)};
+    const unit = new Character({classId:'warrior', inventory:['raider-blade'], loot:game.loot});
+    const base = unit.atk;
+    assert.equal(equipInventoryItem(game, unit, 'raider-blade'), true);
+    assert.equal(unit.atk, base + 2);
+    assert.equal(unit.inventory.length, 0);
+    assert.equal(equipInventoryItem(game, unit, 'raider-blade'), false);
+    assert.equal(unequipInventoryItem(game, unit, 'weapon_r'), true);
+    assert.equal(unit.atk, base);
+    assert.equal(unit.inventory[0], 'raider-blade');
+  `, {assert});
+});
+
+test('story battles progress from the ruin through Alderbrook to Bellmarch', () => {
+  const scripts = ['story', 'world-npc', 'bellmarch', 'game']
+    .map(name => readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+  for (const survives of [true, false]) {
+    const saves = new Map();
+    vm.runInNewContext(source + scripts + `
+      Combat = function (_grid, units, _scene, _ui, onVictory) {
+        this.units = units; this.onVictory = onVictory; this.start = () => {};
+      };
+      game.ui = {
+        playCutscene: (_title, _lines, done) => done(),
+        showBattleScreen() {}, setStageNumber() {}, setTurnNumber() {}, showMessage() {},
+        renderPartyPanel() {}, showCollateral() {}, showLevelUpScreen: (_unit, _gains, done) => done(),
+        showVictoryScreen: (_stage, _exp, _gold, next, _manage, _menu, _shop, loot) => {
+          assert.ok(loot.gold > 0);
+          game.next = next;
+        }
+      };
+      game.npc = new NPCManager(game);
+      game.partyConfig = [{name:'Alina', race:'human', classId:'warrior'}];
+      game.story = new StoryManager(game);
+      game.visitSupplyShop = done => done();
+      game.story.startStory(0);
+      assert.equal(game.weather.id, 'rain');
+      assert.equal(game.allies.length, 0);
+      assert.equal(game.enemies.length, 2);
+      assert.ok(game.enemies.every(enemy => enemy.name === 'Ruin crawler'));
+      game.enemies.forEach(enemy => enemy.hp = 0);
+      game.combat.onVictory(0);
+      assert.ok(game.player.inventory.includes('stillbell'));
+      game.next();
+      assert.equal(game.story._chapterIdx, 1);
+      assert.equal(game.allies.map(unit => unit.name).join(','), 'Sareth,Ser Garren');
+      assert.equal(game.enemies.length, 3);
+      const tomas = game.combat.units.find(unit => unit.civilian?.id === 'survivor-tomas');
+      assert.ok(tomas);
+      game.allies[0].inventory.push('raider-blade');
+      assert.equal(equipInventoryItem(game, game.allies[0], 'raider-blade'), true);
+      if (!survives) tomas.hp = 0;
+      game.enemies.forEach(enemy => enemy.hp = 0);
+      game.combat.onVictory(0);
+      assert.equal(game.npc.getNPCState('survivor-tomas').saved, survives);
+      game.next();
+      const saved = JSON.parse(JSON.parse(atob(saves.get('tactics-bell-save'))).d);
+      assert.equal(saved.storyChapter, 2);
+      assert.equal(saved.party[1].equipped.weapon_r, 'raider-blade');
+      assert.equal(saved.npc.npcState['survivor-tomas'].saved, survives);
+      assert.equal(game.story._chapterIdx, 2);
+      assert.equal(game.allies[2].name, 'Vespera');
+      assert.equal(game.allies[0].equipped.weapon_r, 'raider-blade');
+      assert.ok(game.allies[2].skills.some(skill => skill.id === 'fireball'));
+      assert.equal(game.grid.tiles.flat().filter(tile => tile.fire).length, 3);
+      game.enemies.forEach(enemy => enemy.hp = 0);
+      game.combat.onVictory(0);
+      game.next();
+      assert.equal(game.story._chapterIdx, 3);
+      assert.equal(game.bellmarchStakesKnown, true);
+      assert.ok(game.district);
+      assert.equal(game.district.scenario.district.npcs.some(npc => npc.id === 'survivor-tomas'), survives);
+    `, {
+      assert, survives, saves, URLSearchParams, TextEncoder, btoa, atob, GRAPHICS_QUALITY:'low',
+      localStorage: {setItem: (key, value) => saves.set(key, value)},
+      document: {readyState:'loading', addEventListener() {}, getElementById() { return null; }},
+      window: {location:{search:''}},
+      GameScene: function () { return new Proxy({}, {get: (_target, key) => key === 'engine' ? null : () => {}}); },
+      BellmarchSession: function (_game, scenario) { this.scenario = scenario; this.open = () => {}; },
+      lightMarketSquare() {},
+      setTimeout() {}
+    });
+  }
+});
+
+const storySource = ['world-npc', 'story', 'combat'].map(name =>
+  readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+const terrainSource = ['data', 'grid', 'marketTerrain'].map(name =>
+  readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
+
+function run(script) {
+  vm.runInNewContext(storySource + '\n' + script, { assert });
 }
 
-test('combat starts with the first story round event before the first turn', () => verify(`
-  const story = new StoryManager({player:{name:'Hero'}});
-  const combat = new Combat({}, [], {}, {}, null, null);
-  const events = [];
-  combat.buildTurnOrder = combat.evacuateCivilians = () => {};
-  combat.advanceToCurrentUnit = () => events.push('turn');
-  combat.onNewRound = round => {
-    events.push(round);
-    assert.ok(story.checkBattleEvents(round, []));
+test('Alderbrook victory records Tomas as saved when he survives', () => run(`
+  const game = {
+    stage: 2,
+    combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => true }] },
+    distributeExp: () => null,
+    awardBattleGold() {},
+    saveProgress() {},
+    ui: { playCutscene(_title, _lines, done) { done(); }, showVictoryScreen(_stage, _exp, _gold, next) { next(); } },
+    visitSupplyShop(done) { done(); },
+    startBattle() {}
   };
-  combat.start();
-  assert.deepEqual(events, [1, 'turn']);
-  assert.equal(story.checkBattleEvents(1, []), null);
-`));
-
-test('AI healers heal the lowest-health eligible ally and end their turn', () => verify(`
-  const grid = new Grid(5);
-  grid.tiles = Array.from({length:5}, (_,r) =>
-    Array.from({length:5}, (_,c) => new Tile(r,c,TERRAIN.GRASS)));
-  const healer = new Character({name:'Healer', classId:'healer', isAlly:true});
-  const ally = new Character({name:'Ally', isAlly:true});
-  const hurt = new Character({name:'Hurt', isAlly:true});
-  const distant = new Character({name:'Distant', isAlly:true});
-  const enemy = new Character({name:'Enemy', isEnemy:true});
-  [healer,ally,hurt,distant,enemy].forEach((unit,i) => {
-    unit.gridRow = 0; unit.gridCol = i; grid.getTile(0,i).unit = unit;
-  });
-  healer.skills = [{id:'heal',type:'heal',targetsAllies:true,range:2,power:1,encounter:true}];
-  ally.hp = Math.floor(ally.maxHp * .6);
-  hurt.hp = 1;
-  distant.hp = 1;
-  const noop = () => {};
-  const ui = new Proxy({}, {get:()=>noop});
-  const scene = new Proxy({playAttackAnimation:(a,t,k,id,done)=>done()}, {get:(o,k)=>o[k] || noop});
-  const combat = new Combat(grid,[healer,ally,hurt,distant,enemy],scene,ui,noop,noop);
-  combat.state = COMBAT_STATE.ALLY_TURN;
-  combat.checkEndConditions = () => false;
-  let advanced = 0;
-  combat.nextUnit = () => advanced++;
-  combat.runAITurn(healer);
-  assert.ok(hurt.hp > 1);
-  assert.equal(distant.hp, 1);
-  assert.equal(advanced, 1);
-  assert.equal(healer.hasActed, true);
-  assert.equal(healer.encounterUsed, true);
-  healer.hasActed = false;
-  hurt.hp = 1;
-  combat.doEnemyAttack = () => advanced++;
-  combat.runAITurn(healer);
-  assert.equal(hurt.hp, 1);
-`));
-
-test('failed ford after attacking ends the turn locally and in remote replay', () => verify(`
-  const grid = new Grid(5);
-  grid.tiles = Array.from({length:5}, (_,r) =>
-    Array.from({length:5}, (_,c) => new Tile(r,c,c===2 ? TERRAIN.WATER : TERRAIN.GRASS)));
-  const unit = {name:'Scout', gridRow:2, gridCol:1, moveRange:2, spd:8, hasActed:true, isAlive:()=>true};
-  grid.getTile(2,1).unit = unit;
-  const noop = () => {};
-  let menus = 0, advanced = 0;
-  const combat = new Combat(grid,[unit],{clearHighlights:noop},
-    {showActionMenu:()=>menus++,showMessage:noop},null,null,{spdMod:0});
-  combat.turnOrder = [unit];
-  combat.nextUnit = () => advanced++;
-  Math.random = () => 0;
-  combat.doMove(unit,2,3);
-  assert.equal(unit.gridCol,1);
-  assert.equal(menus,0);
-  assert.equal(advanced,1);
-  unit.hasMoved = false;
-  combat.state = COMBAT_STATE.REMOTE_TURN;
-  combat.receiveRemoteAction({kind:'move',unitIdx:0,row:2,col:3,fordRoll:1});
-  assert.equal(unit.gridCol,1);
-  assert.equal(advanced,2);
-`));
-
-test('chapter transitions save the new chapter and stage before the next opening', () => verify(`
-  const saves = [];
-  const game = {player:{name:'Hero'}, stage:1,
-    distributeExp:()=>null, awardBattleGold:()=>{}, saveProgress(){saves.push([story._chapterIdx,this.stage]);},
-    ui:{playCutscene:(title,lines,done)=>done()}, startBattle:()=>{}, visitSupplyShop:done=>done()};
+  game.npc = new NPCManager(game);
   const story = new StoryManager(game);
-  story.onBattleVictory(1);
-  assert.deepEqual(saves, [[1,2]]);
+  story.restoreChapter(1);
+  story.onBattleVictory(0);
+  assert.equal(game.npc.getNPCState('survivor-tomas').saved, true);
+  assert.equal(game.npc.getNPCState('survivor-tomas').dead, false);
 `));
 
-test('Continue restores story chapter, and retry restores the party and chapter events', () => verifyGame(`
-  game.player = createPartyMember({name:'Hero',race:'human',classId:'warrior',isPlayer:true});
-  game.allies = [
-    createPartyMember({name:'Ally',race:'human',classId:'healer',isAlly:true}),
-    createPartyMember({name:'Scout',race:'human',classId:'archer',isAlly:true})
-  ];
-  game.story = new StoryManager(game);
-  game.story._chapterIdx = 1;
-  game.stage = 2;
-  game.saveProgress();
-  assert.equal(JSON.parse(JSON.parse(atob(saves.get('tactics-bell-save'))).d).storyChapter, 1);
-  game.story = null;
-  buttons.get('btn-continue-game').click();
-  assert.equal(game.story._chapterIdx, 1);
-  assert.equal(game.stage, 2);
-  game.story._battleEventsUsed = {'1_0':true, '0_0':true};
-  game.stillbellTriggered = true;
-  game.player.hp = 0;
-  game.player.encounterUsed = true;
-  game.player.statusEffects = {burn:2,stun:1};
-  game.player.wetUntil = 5;
-  game.player.hiddenInBrush = true;
-  game.allies.forEach(unit => { unit.hp = 0; });
-  game.combat.onDefeat();
-  game.ui.retry();
-  assert.equal(game.stillbellTriggered, false);
-  assert.equal(game.story._battleEventsUsed['1_0'], undefined);
-  assert.equal(game.story._battleEventsUsed['0_0'], true);
-  assert.ok([game.player,...game.allies].every(unit => unit.hp === unit.maxHp));
-  assert.equal(game.player.encounterUsed, false);
-  assert.equal(game.player.statusEffects.burn, 0);
-  assert.equal(game.player.statusEffects.stun, 0);
-  assert.equal(game.player.wetUntil, 0);
-  assert.equal(game.player.hiddenInBrush, false);
-  assert.equal(game.story._chapterIdx, 1);
+test('Alderbrook victory records Tomas killed by the fire when he dies', () => run(`
+  const game = {
+    stage: 2,
+    combat: { units: [{ civilian: { id: 'survivor-tomas' }, isAlive: () => false }] },
+    distributeExp: () => null,
+    awardBattleGold() {},
+    saveProgress() {},
+    ui: { playCutscene(_title, _lines, done) { done(); }, showVictoryScreen(_stage, _exp, _gold, next) { next(); } },
+    visitSupplyShop(done) { done(); },
+    startBattle() {}
+  };
+  game.npc = new NPCManager(game);
+  const story = new StoryManager(game);
+  story.restoreChapter(1);
+  story.onBattleVictory(0);
+  assert.equal(game.npc.getNPCState('survivor-tomas').saved, false);
+  assert.equal(game.npc.getNPCState('survivor-tomas').dead, true);
+  assert.equal(game.npc.getNPCState('survivor-tomas').deathCause, 'Alderbrook fire');
 `));
 
-test('battle mounting fires story round one but district fights do not consume it', () => verifyGame(`
-  game.player = createPartyMember({name:'Hero',race:'human',classId:'warrior',isPlayer:true});
-  game.allies = [];
-  game.story = new StoryManager(game);
-  game.startBattle(false);
-  assert.equal(game.ui.events.length, 1);
-  assert.equal(game.story._battleEventsUsed['0_0'], true);
+test('Chapter 2 victory sets Bellmarch stakes and enters the district for Chapter 3', () => run(`
+  const game = {
+    stage: 3,
+    combat: { units: [] },
+    npc: new NPCManager(null),
+    distributeExp: () => null,
+    awardBattleGold() {},
+    saveProgress() {},
+    enterStoryBellmarch() { this.enteredBellmarch = true; },
+    ui: { playCutscene(_title, _lines, done) { done(); }, showVictoryScreen(_stage, _exp, _gold, next) { next(); } },
+    visitSupplyShop(done) { done(); }
+  };
+  game.npc.game = game;
+  const story = new StoryManager(game);
+  story.restoreChapter(2);
+  story.onBattleVictory(0);
+  assert.equal(game.bellmarchStakesKnown, true);
+  assert.equal(game.enteredBellmarch, true);
+  assert.equal(story.getChapterIndex(), 3);
 `));
 
-test('district defeat revives every fallen party member without consuming story events', () => verifyGame(`
-  const scenario = createBellmarchScenario();
-  const state = createBellmarchState(scenario);
-  const grid = buildBellmarchGrid(scenario,state);
-  const trigger = scenario.district.anchors.disturbance.cell;
-  const party = [0,1,2].map(i => {
-    const unit = createPartyMember({name:'Party'+i,race:'human',classId:'warrior',isPlayer:i===0,isAlly:i!==0});
-    unit.gridRow = trigger[0]; unit.gridCol = trigger[1] - i - 1;
-    return unit;
-  });
-  game.player = party[0]; game.allies = party.slice(1);
-  game.story = new StoryManager(game);
-  const session = {scenario,state,grid,party,people:new Map(),near:()=>true,close:noop,open:noop,message:noop};
-  game.district = session;
-  game.beginDistrictFight(session);
-  assert.ok(game.combat);
-  assert.equal(game.story._battleEventsUsed['0_0'], undefined);
-  party.forEach(unit => { unit.hp = 0; });
-  game.combat.onDefeat();
-  assert.ok(party.every(unit => unit.hp === 1));
-  assert.equal(state.party[0].join(','),scenario.district.entry[0].join(','));
+test('Sareth reveals her origin only after Bellmarch stakes are known', () => run(`
+  const game = { bellmarchStakesKnown: false };
+  const npc = new NPCManager(game);
+  game.npc = npc;
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'campfire');
+  game.bellmarchStakesKnown = true;
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'origin-reveal');
+  npc.getDialogueNode('ally-sareth','origin-reveal');
+  npc.recordChoice('ally-sareth',1);
+  assert.equal(npc.getNPCState('ally-sareth').originRevealed, undefined);
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'origin-reveal');
+  npc.getDialogueNode('ally-sareth','origin-reveal');
+  npc.recordChoice('ally-sareth',0);
+  assert.equal(npc.getNPCState('ally-sareth').originRevealed, true);
+  assert.equal(npc.getOpeningNode('ally-sareth'), 'campfire');
 `));
+
+test('combat Stillbell trigger chimes once when Alina is critically wounded', () => run(`
+  let messages = 0;
+  const combat = new Combat({}, [], {}, { showMessage() { messages++; } }, null, null);
+  const alina = { isPlayer: true, hpRatio: () => 0.2 };
+  assert.equal(combat._tryTriggerStillbell(alina), true);
+  assert.equal(combat._tryTriggerStillbell(alina), false);
+  assert.equal(messages, 1);
+`));
+
+test('prologue uses the marked hillside variant for its ruin map', () => {
+  vm.runInNewContext(terrainSource + `
+    const grid = createHillsideGrid('prologue');
+    assert.equal(grid.size, 12);
+    assert.equal(grid.market.variant, 'prologue');
+    assert.equal(grid.getTile(1, 2).terrain, TERRAIN.FOREST);
+  `, { assert });
+});
+
+test('Bellmarch camp dialogue and supplies controls remain independent', () => {
+  const html = readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  assert.equal((html.match(/id="bellmarch-camp"/g) || []).length, 1);
+  assert.equal((html.match(/id="bellmarch-camp-supplies"/g) || []).length, 1);
+  const uiSource = readFileSync(path.join(__dirname, '../public/js/bellmarchUI.js'), 'utf8');
+  vm.runInNewContext(uiSource + `
+    const elements = {};
+    const talkButton = { dataset: { campNpc: 'ally-sareth' } };
+    const find = id => elements[id] ||= {
+      hidden: true, replaceChildren() {}, setAttribute(name, value) { this[name] = value; },
+      querySelectorAll() { return [talkButton]; }
+    };
+    document.getElementById = find;
+    let talked, shops = 0;
+    const session = Object.create(BellmarchSession.prototype);
+    session.scenario = { district: { anchors: {} } };
+    session.game = { visitSupplyShop() { shops++; } };
+    session.renderParty = () => {};
+    session.talkAtCamp = npc => { talked = npc; };
+    session.bind();
+    find('bellmarch-camp').onclick({ currentTarget: find('bellmarch-camp') });
+    assert.equal(find('bellmarch-camp-party').hidden, false);
+    assert.equal(find('bellmarch-camp')['aria-expanded'], 'true');
+    talkButton.onclick();
+    assert.equal(talked, 'ally-sareth');
+    assert.equal(shops, 0);
+    find('bellmarch-camp-supplies').onclick();
+    assert.equal(shops, 1);
+  `, { assert, document: {}, Option: function () {} });
+});

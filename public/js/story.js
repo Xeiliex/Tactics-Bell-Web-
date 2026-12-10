@@ -246,6 +246,30 @@ StoryManager.prototype._currentChapter = function () {
   return STORY_CHAPTERS[this._chapterIdx] || null;
 };
 
+StoryManager.prototype.getChapterIndex = function () {
+  return this._chapterIdx;
+};
+
+StoryManager.prototype.getCurrentChapter = function () {
+  return this._currentChapter();
+};
+
+StoryManager.prototype.restoreChapter = function (chapterIdx) {
+  this._chapterIdx = Math.max(0, Math.min(STORY_CHAPTERS.length - 1, chapterIdx | 0));
+  this._battleEventsUsed = {};
+};
+
+StoryManager.prototype._resolveTomasOutcome = function () {
+  if (this._currentChapter()?.id !== 1) return false;
+  var tomas = this.game.combat?.units.find(function (unit) {
+    return unit.civilian?.id === 'survivor-tomas';
+  });
+  if (!tomas) return false;
+  if (tomas.isAlive()) this.game.npc.markNPCSaved('survivor-tomas');
+  else this.game.npc.markNPCDead('survivor-tomas', 'Alderbrook fire');
+  return true;
+};
+
 StoryManager.prototype._playOpeningCutscene = function () {
   var chapter = this._currentChapter();
   if (!chapter) { return; }
@@ -259,10 +283,11 @@ StoryManager.prototype._playOpeningCutscene = function () {
  * Called instead of the regular onVictory when story mode is active.
  * @param {number} expGained
  */
-StoryManager.prototype.onBattleVictory = function (expGained) {
+StoryManager.prototype.onBattleVictory = function (expGained, loot) {
   var self    = this;
   var game    = this.game;
   var chapter = this._currentChapter();
+  this._resolveTomasOutcome();
 
   var gains = game.distributeExp(expGained);
   game.awardBattleGold();
@@ -284,11 +309,20 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
   };
 
   doLevelUp(function () {
-    doClosingCutscene(function () {
+    game.ui.showVictoryScreen(game.stage, expGained, 0, function () {
+      doClosingCutscene(function () {
       var skipShop = !!(chapter && chapter.skipShopAfter);
       self._chapterIdx++;
       var nextChapter = STORY_CHAPTERS[self._chapterIdx];
 
+      if (self._chapterIdx === 3) {
+        self._battleEventsUsed = {};
+        game.bellmarchStakesKnown = true;
+        game.stage++;
+        game.enterStoryBellmarch();
+        game.saveProgress();
+        return;
+      }
       if (nextChapter) {
         self._battleEventsUsed = {};
         var launchNext = function () {
@@ -313,7 +347,8 @@ StoryManager.prototype.onBattleVictory = function (expGained) {
           game.onBackToTitle();
         });
       }
-    });
+      });
+    }, null, game.onBackToTitle, null, loot);
   });
 };
 

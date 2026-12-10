@@ -70,6 +70,14 @@
     <aside class="bellmarch-panel">
       <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
       <div class="bellmarch-controls">
+        <button id="bellmarch-camp" aria-expanded="false">Party Camp</button>
+        <span id="bellmarch-camp-party" hidden>
+          <button type="button" data-camp-npc="ally-sareth">Talk to Sareth</button>
+          <button type="button" data-camp-npc="ally-vespera">Talk to Vespera</button>
+          <button type="button" data-camp-npc="ally-garren">Talk to Ser Garren</button>
+        </span>
+      </div>
+      <div class="bellmarch-controls">
         <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
       </div>
       <div class="bellmarch-controls">
@@ -81,6 +89,7 @@
       <div class="bellmarch-controls">
         <button id="bellmarch-interact">Interact</button>
         <button id="bellmarch-shop" hidden>Trade with Luna</button>
+        <button id="bellmarch-camp-supplies">Camp supplies</button>
         <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
         <button id="bellmarch-story" hidden>Continue story</button>
       </div>
@@ -599,6 +608,7 @@
   <script src="js/grid.js"></script>
   <script src="js/marketTerrain.js"></script>
   <script src="js/editorBattle.js"></script>
+  <script src="js/loot.js"></script>
   <script src="js/character.js"></script>
   <script src="js/battleCamera.js"></script>
   <script src="js/terrainRelief.js"></script>
