@@ -2,6 +2,8 @@
 
 var DEFAULT_LOOT_CATALOG = {
   items: {
+    "raider-blade": {"name":"Raider blade","slot":"weapon_r","statMods":{"atk":2}},
+    "raider-armor": {"name":"Raider armor","slot":"armor","statMods":{"def":2,"spd":-1}},
     'healing-potion': {id:'healing-potion', name:'Healing potion', weightKg:.25, buyPrice:6, sellPrice:3},
     'lockpick-kit': {id:'lockpick-kit', name:'Lockpick kit', weightKg:.5, buyPrice:10, sellPrice:5},
     stillbell: {id:'stillbell', name:'Stillbell', weightKg:1, bound:true},
@@ -12,6 +14,7 @@ var DEFAULT_LOOT_CATALOG = {
     'key:cave-gate': {id:'key:cave-gate',name:'Cave gate key',weightKg:.1,unsellable:true}
   },
   lootTables: {
+    "enemy_valen_raider": {"gold":{"min":2,"max":5},"rolls":1,"pool":[{"itemId":"raider-blade","weight":1},{"itemId":"raider-armor","weight":1},{"weight":2}]},
     chest_market_supply: {gold:{min:10,max:25},guaranteed:[{itemId:'healing-potion'}],
       rolls:1,pool:[{itemId:'lockpick-kit',weight:1},{weight:3}]},
     ruin_fallen_crew: {gold:{min:25,max:25},

@@ -49,6 +49,26 @@ function sellSupply(game,unit,item) {
   return true;
 }
 
+function equipInventoryItem(game, unit, itemId) {
+  var item = game.loot && game.loot.getItem(itemId);
+  var index = unit.inventory.indexOf(itemId);
+  if (!item || !item.slot || index < 0) return false;
+  if (unit.equipped[item.slot]) unit.inventory.push(unit.equipped[item.slot]);
+  unit.inventory.splice(index, 1);
+  unit.equipped[item.slot] = itemId;
+  unit.loot = game.loot;
+  unit._buildStats();
+  return true;
+}
+
+function unequipInventoryItem(game, unit, slot) {
+  if (!unit.equipped[slot]) return false;
+  unit.inventory.push(unit.equipped[slot]);
+  delete unit.equipped[slot];
+  unit._buildStats();
+  return true;
+}
+
 function showSupplyShop(game, onClose) {
   var screen = document.getElementById('screen-npc-dialogue');
   var choices = screen.querySelector('[data-npc-choices]');
@@ -89,7 +109,16 @@ function showSupplyShop(game, onClose) {
       if (!game.loot?.isBound(item)) button('Stash ' + name, () => { transferSupply(unit.inventory, game.stash, item,game.loot); render(); });
       if (game.loot?.canSell(item)) button('Sell ' + name + ' · ' + game.loot.getItem(item).sellPrice + ' gold',
         () => { sellSupply(game,unit,item); render(); });
+      var gear = game.loot && game.loot.getItem(item);
+      if (gear && gear.slot) {
+        button('Equip ' + gear.name, () => { equipInventoryItem(game, unit, item); render(); });
+      }
     }
+    Object.keys(unit.equipped).forEach(slot => {
+      var gear = game.loot && game.loot.getItem(unit.equipped[slot]);
+      button('Unequip ' + (gear ? gear.name : unit.equipped[slot]),
+        () => { unequipInventoryItem(game, unit, slot); render(); });
+    });
     for (const item of new Set(game.stash)) {
       button('Withdraw ' + worldItemName(item), () => { transferSupply(game.stash, unit.inventory, item,game.loot); render(); });
     }
@@ -201,7 +230,7 @@ function showNPCDialogue(gameUI, npcManager, npcId, onComplete) {
   };
 
   // Start dialogue from NPC's first meet point or current node
-  renderDialogueNode(npc.firstMeet);
+  renderDialogueNode(npcManager.getOpeningNode ? npcManager.getOpeningNode(npcId) : npc.firstMeet);
 }
 
 /**

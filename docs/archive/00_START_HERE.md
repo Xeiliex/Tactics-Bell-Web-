@@ -64,7 +64,7 @@ You now have a **complete product roadmap** with **Issue #68 ready to submit** a
 - **[EXECUTION_PLAN.md](./EXECUTION_PLAN.md)** - Week-by-week timeline
 
 ### 📊 For Strategic Understanding
-- **[ROADMAP.md](./ROADMAP.md)** - Full product roadmap (phases 3-7)
+- **[ROADMAP.md](../../ROADMAP.md)** - Full product roadmap (phases 3-7)
 - **[INDEX.md](./INDEX.md)** - Navigation hub for all documents
 
 ### ✅ For Quality Verification
@@ -140,7 +140,7 @@ Day 6-7 (Dec 12-13)
 |----------|--------|
 | "How do I submit the PR?" | See [SUBMISSION_GUIDE.md](./SUBMISSION_GUIDE.md) |
 | "What changed in the CSS?" | See [CHANGES_SUMMARY.md](./CHANGES_SUMMARY.md) |
-| "What's the full roadmap?" | See [ROADMAP.md](./ROADMAP.md) |
+| "What's the full roadmap?" | See [ROADMAP.md](../../ROADMAP.md) |
 | "When's everything due?" | See [EXECUTION_PLAN.md](./EXECUTION_PLAN.md) |
 | "How do I navigate all docs?" | See [INDEX.md](./INDEX.md) |
 

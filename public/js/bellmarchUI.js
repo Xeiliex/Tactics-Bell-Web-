@@ -22,7 +22,7 @@ BellmarchSession.prototype.prepareGrid = function (grid = buildBellmarchGrid(thi
     var tile = cell && this.grid.getTile(...cell);
     if (!tile?.terrain.passable || tile.unit) {
       var home = this.grid.getTile(...this.state.party[0]) || this.grid.getTile(...this.scenario.district.entry[0]);
-      tile = [home,...this.grid.reachableTiles(home.row,home.col,8)]
+      tile = [home,...this.grid.reachableTiles(home.row,home.col,this.grid.size * this.grid.size)]
         .find(candidate => candidate.terrain.passable && !candidate.unit);
     }
     if (!tile) return;
@@ -185,6 +185,14 @@ BellmarchSession.prototype.bind = function () {
     this.selection = new Set(this.party.flatMap((unit,index) => unit.isAlive() ? [index] : []));
     this.renderParty();
   };
+  find('bellmarch-camp').onclick = event => {
+    var party = find('bellmarch-camp-party');
+    party.hidden = !party.hidden;
+    event.currentTarget.setAttribute('aria-expanded',String(!party.hidden));
+  };
+  find('bellmarch-camp-party').querySelectorAll('[data-camp-npc]').forEach(button => {
+    button.onclick = () => this.talkAtCamp(button.dataset.campNpc);
+  });
   find('bellmarch-save').onclick = () => {
     if (this.returnToEditor) this.message('Editor playtest progress stays in this session.');
     else { this.game.saveProgress(); this.message('Bellmarch progress saved.'); }
@@ -208,6 +216,15 @@ BellmarchSession.prototype.bind = function () {
   };
   find('bellmarch-shop').onclick = () => {
     if (!this.shopAvailable()) return;
+    this.paused = true;
+    this.game.visitSupplyShop(() => {
+      this.game.ui.showScreen('screen-bellmarch');
+      this.paused = false;
+      this.lastTick = performance.now();
+      this.refresh();
+    });
+  };
+  find('bellmarch-camp-supplies').onclick = () => {
     this.paused = true;
     this.game.visitSupplyShop(() => {
       this.game.ui.showScreen('screen-bellmarch');
@@ -245,6 +262,18 @@ BellmarchSession.prototype.renderParty = function () {
   }));
 };
 
+BellmarchSession.prototype.talkAtCamp = function (npcId) {
+  if (this.paused || !this.game.npc || !this.game.npc.getNPC(npcId)) return;
+  this.paused = true;
+  this.armBell();
+  showNPCDialogue(this.game.ui,this.game.npc,npcId,() => {
+    this.game.ui.showScreen('screen-bellmarch');
+    this.paused = false;
+    this.lastTick = performance.now();
+    this.refresh();
+  });
+};
+
 BellmarchSession.prototype.clickTile = function (row,col) {
   var unit = this.grid.getTile(row,col)?.unit;
   var member = this.party.indexOf(unit);
@@ -261,6 +290,13 @@ BellmarchSession.prototype.clickTile = function (row,col) {
       return;
     }
     this.message(npc.name + ' · ' + this.scenario.district.anchors[bellmarchStop(npc,this.state)].name);
+    if (npc.id === 'merchant-luna' && this.game.bellmarchStakesKnown) {
+      var tomas = this.game.npc.getNPCState('survivor-tomas');
+      this.message(tomas?.saved ? 'Luna · Tomas made it here. He told me what happened at Alderbrook.' :
+        'Luna · We heard about the fire at Alderbrook. I am sorry.');
+    } else if (npc.id === 'survivor-tomas') {
+      this.message('Tomas · You got me out of Alderbrook. I will not forget it.');
+    }
     if (this.questNode().npc === npc.id && this.near(this.scenario.district.anchors[this.questNode().anchor]?.cell)) {
       this.interact();
     } else if (!this.returnToEditor && typeof showNPCDialogue === 'function' && this.game.npc?.isNPCAlive(npc.id)) {

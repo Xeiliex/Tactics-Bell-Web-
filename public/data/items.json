@@ -49,6 +49,21 @@
       "name": "Cave gate key",
       "weightKg": 0.1,
       "unsellable": true
+    },
+    "raider-blade": {
+      "name": "Raider blade",
+      "slot": "weapon_r",
+      "statMods": {
+        "atk": 2
+      }
+    },
+    "raider-armor": {
+      "name": "Raider armor",
+      "slot": "armor",
+      "statMods": {
+        "def": 2,
+        "spd": -1
+      }
     }
   },
   "lootTables": {
@@ -87,6 +102,26 @@
         },
         {
           "itemId": "dorn-harness-plate"
+        }
+      ]
+    },
+    "enemy_valen_raider": {
+      "gold": {
+        "min": 2,
+        "max": 5
+      },
+      "rolls": 1,
+      "pool": [
+        {
+          "itemId": "raider-blade",
+          "weight": 1
+        },
+        {
+          "itemId": "raider-armor",
+          "weight": 1
+        },
+        {
+          "weight": 2
         }
       ]
     }

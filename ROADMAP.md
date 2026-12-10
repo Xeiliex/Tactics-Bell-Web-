@@ -9,7 +9,7 @@
 ## 📋 Roadmap Overview
 
 This roadmap **organizes open issues into prioritized phases** to deliver a cohesive player experience. It aligns with the [README.md](./README.md) camera roadmap and assumes:
-- **Phase 1-2 Editor**: Complete (see [PHASE1-2-SUMMARY.md](./PHASE1-2-SUMMARY.md))
+- **Phase 1-2 Editor**: Complete (see [PHASE1-2-SUMMARY.md](./docs/archive/PHASE1-2-SUMMARY.md))
 - **Core Game Features**: Mostly complete (see [TACTICS_BELL_STATUS_REPORT.md](./TACTICS_BELL_STATUS_REPORT.md))
 - **Camera System**: Foundational features present (Free Cam, Follow, Action Cam - see README battle camera roadmap)
 - **Focus**: Polish, performance, and tactical depth improvements
@@ -439,7 +439,7 @@ Phase 7: Expansion
 - **Workflow:** Coordinate via GitHub PRs with detailed review comments
 
 ### No Duplicate Work
-- **Editor (Phase 1-2):** Documented separately in [PHASE1-2-SUMMARY.md](./PHASE1-2-SUMMARY.md)
+- **Editor (Phase 1-2):** Documented separately in [PHASE1-2-SUMMARY.md](./docs/archive/PHASE1-2-SUMMARY.md)
 - **Status Snapshot:** Current state in [TACTICS_BELL_STATUS_REPORT.md](./TACTICS_BELL_STATUS_REPORT.md)
 - **This Roadmap:** Forward-looking phases and sequencing only
 

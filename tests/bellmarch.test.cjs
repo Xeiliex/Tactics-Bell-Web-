@@ -138,9 +138,9 @@ test('a restored district preview retains saved damage, roofs, clock and a four-
 test('the Stillbell rings only once and only for a damaging enemy hit on its bearer', () => verify(`
   const combat = Object.create(Combat.prototype);
   const bearer = {inventory:['stillbell']};
-  assert.equal(combat._tryTriggerStillbell({},bearer,{damage:8}),false);
-  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:8,miss:true}),false);
-  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:0}),false);
-  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:8}),true);
-  assert.equal(combat._tryTriggerStillbell({isEnemy:true},bearer,{damage:8}),false);
+  assert.equal(combat._tryShowStillbellImpact({},bearer,{damage:8}),false);
+  assert.equal(combat._tryShowStillbellImpact({isEnemy:true},bearer,{damage:8,miss:true}),false);
+  assert.equal(combat._tryShowStillbellImpact({isEnemy:true},bearer,{damage:0}),false);
+  assert.equal(combat._tryShowStillbellImpact({isEnemy:true},bearer,{damage:8}),true);
+  assert.equal(combat._tryShowStillbellImpact({isEnemy:true},bearer,{damage:8}),false);
 `));

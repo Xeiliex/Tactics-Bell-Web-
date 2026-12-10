@@ -393,6 +393,29 @@ var CLASSES = {
 };
 
 // ═══════════════════════════════════════
+//  MATERIAL CATALOG
+//  Shared physical properties for edge/obstacle materials. Only existing
+//  physical properties live here (durability, fixed, flammable, cover, sight).
+// ═══════════════════════════════════════
+var MATERIAL_CATALOG = {
+  brick:   { wallHp: 2, openingHp: 1, fixed: false, flammable: false, cover: 2, blocksSight: true },
+  rock:    { wallHp: 2, openingHp: 1, fixed: true,  flammable: false, cover: 2, blocksSight: true },
+  stone:   { wallHp: 6, openingHp: 4, fixed: false, flammable: false, cover: 2, blocksSight: true },
+  timber:  { wallHp: 2, openingHp: 1, fixed: false, flammable: true,  cover: 2, blocksSight: true },
+  foliage: { wallHp: 1, openingHp: 1, fixed: false, flammable: true,  cover: 2, blocksSight: true }
+};
+
+function materialProperties(id) {
+  return MATERIAL_CATALOG[id] || MATERIAL_CATALOG.brick;
+}
+
+/** Hit points of a wall (kind 'wall') or opening (any other kind) edge. */
+function materialEdgeHp(id, kind) {
+  var m = materialProperties(id);
+  return kind === 'wall' ? m.wallHp : m.openingHp;
+}
+
+// ═══════════════════════════════════════
 //  EXP TABLE
 // ═══════════════════════════════════════
 /** EXP required to reach the NEXT level from current level. */

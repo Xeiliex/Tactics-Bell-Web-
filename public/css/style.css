@@ -1218,6 +1218,69 @@ html, body {
   align-items: flex-end;
 }
 #action-menu.hidden, #skill-menu.hidden { display: none; }
+#action-menu, #skill-menu { display: none !important; }
+#btn-wait { display: none !important; }
+#battle-ui > .context-wheel,
+.context-wheel {
+  position: fixed;
+  width: 240px;
+  height: 240px;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(201,162,39,.8);
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 12px rgba(201,162,39,.2), 0 0 12px rgba(201,162,39,.2);
+  pointer-events: none;
+  z-index: 20;
+}
+.context-wheel.hidden, #battle-inventory.hidden { display: none; }
+.context-wheel button, #battle-inventory button {
+  color: #f0dfb6;
+  background: #27313a;
+  border: 1px solid #c9a227;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.context-wheel-items button {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72px;
+  min-height: 36px;
+  padding: 3px;
+  border-radius: 12px;
+  font-size: 11px;
+  transform: translate(-50%, -50%) translate(var(--wheel-x), var(--wheel-y));
+  animation: wheel-fan 160ms ease-out;
+}
+.context-wheel-items button:disabled { opacity: .5; cursor: not-allowed; }
+.context-wheel-close, .context-wheel-back {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+}
+.context-wheel-close { bottom: 48px; width: 28px; height: 28px; }
+.context-wheel-back { top: 34%; width: 54px; height: 54px; }
+@keyframes wheel-fan {
+  from { opacity: 0; transform: translate(-50%, -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .context-wheel-items button { animation: none; }
+}
+#battle-inventory {
+  position: fixed;
+  right: 1rem;
+  top: 20%;
+  z-index: 21;
+  padding: 1.5rem;
+  min-width: 220px;
+  color: #f0dfb6;
+  background: #27313a;
+  border: 1px solid #c9a227;
+  border-radius: 12px;
+}
+#battle-inventory-close { float: right; border-radius: 50%; }
 #skill-list { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 
 .action-btn {

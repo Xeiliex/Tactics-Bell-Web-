@@ -3,6 +3,14 @@ var MARKET_DIRECTIONS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
 var MARKET_ROAD_PORTS = { straight: [0, 2], bend: [0, 1], tee: [0, 1, 3],
   cross: [0, 1, 2, 3], end: [0] };
 
+function marketLockAccess(unit, door) {
+  var inventory = unit.inventory || [];
+  var training = CLASSES[unit.classId] && CLASSES[unit.classId].lockpickBonus;
+  if (door.keyId && inventory.includes('key:' + door.keyId)) return { key: true };
+  if (training || inventory.includes('lockpick-kit')) return { bonus: training || 0 };
+  return null;
+}
+
 function createBattlefield(stage, options, defaultSeed) {
   stage = Math.max(1, Math.trunc(Number(stage)) || 1);
   if (stage === 1 && options.get('scenario') === 'market-road') return createMarketGrid();
@@ -542,9 +550,10 @@ var HILLSIDE_AREA_OFFSETS = new Map([
   ['Cave', [0, 0, -1]]
 ]);
 
-function createHillsideGrid() {
+function createHillsideGrid(variant) {
   var grid = new Grid(12);
   var market = { roads: [], floors: [], features: [], loot: [], areas: [], links: [], losses: {} };
+  market.variant = variant || 'default';
   var outdoor = [];
   for (var row = 1; row <= 6; row++) {
     for (var col = 1; col <= 6; col++) outdoor.push([row, col]);
@@ -570,6 +579,11 @@ function createHillsideGrid() {
     }
   }
   [[1,1],[2,6],[3,6]].forEach(function ([r, c]) { grid.tiles[r][c].terrain = TERRAIN.FOREST; });
+  if (variant === 'prologue') {
+    [[1,2],[2,1],[2,5],[3,1],[3,6],[4,1]].forEach(function ([r,c]) {
+      grid.tiles[r][c].terrain = TERRAIN.FOREST;
+    });
+  }
   [[6,1],[6,3],[6,4],[6,5],[6,6]].forEach(function ([r, c]) {
     grid.tiles[r][c].terrain = TERRAIN.MOUNTAIN;
   });
@@ -581,7 +595,7 @@ function createHillsideGrid() {
   function edge(row, col, direction, kind, details) {
     market.features.push(Object.assign({ id: 'hillside-' + row + '-' + col + '-' + direction,
       row: row, col: col, direction: direction, kind: kind, material: 'brick',
-      hp: kind === 'wall' ? 2 : 1 }, details));
+      hp: materialEdgeHp((details && details.material) || 'brick', kind) }, details));
   }
   function perimeter(cells, openings, material) {
     var footprint = new Set(cells.map(function (cell) { return cell.join(','); }));
@@ -633,6 +647,30 @@ function createHillsideGrid() {
   grid.playerSpawns = [{ row: 5, col: 3 }];
   grid.enemySpawns = [{ row: 10, col: 5 }];
   attachMarketTerrain(grid, market);
+  return grid;
+}
+
+function createPrologueRuinGrid() {
+  var grid = createHillsideGrid('prologue');
+  var niche = grid.market.features.find(feature => feature.name === 'Pantry door');
+  niche.name = 'Stillbell niche';
+  niche.hidden = true;
+  grid.market.loot = [
+    { id: 'ruin-tools', row: 4, col: 3, item: 'lockpick-kit' },
+    { id: 'stillbell-niche', row: 4, col: 4, item: 'stillbell' }
+  ];
+  grid.enemySpawns = [{ row: 1, col: 4 }, { row: 2, col: 4 }];
+  return grid;
+}
+
+function createAlderbrookGrid() {
+  var grid = createSeededTown(86);
+  var occupied = grid.playerSpawns.concat(grid.enemySpawns);
+  var road = grid.market.roads.find(entry => !entry.bridge &&
+    !occupied.some(spawn => spawn.row === entry.row && spawn.col === entry.col) &&
+    grid.findPath(grid.playerSpawns[0].row, grid.playerSpawns[0].col, entry.row, entry.col));
+  grid.market.civilians = [{ id: 'survivor-tomas', name: 'Tomas',
+    row: road.row, col: road.col, refuge: [grid.playerSpawns[0].row, grid.playerSpawns[0].col], escort: true }];
   return grid;
 }
 
@@ -936,6 +974,24 @@ function describeImpact(grid, impact, force = 1) {
     return { id: feature.id, hp: Math.max(0, feature.hp - force) };
   });
   return { impact: { row: impact.row, col: impact.col }, changes: changes };
+}
+
+function fireballImpactForce(damage) {
+  return Math.min(2, Math.max(1, Math.ceil(damage / 12)));
+}
+
+function removeMarketRoofDeck(grid, house) {
+  return (house.roofCells || []).map(function ([row, col]) {
+    var tile = grid.getTile(row, col);
+    tile.terrain = TERRAIN.VOID;
+    (grid.passages.get(tile) || []).forEach(function (linked) {
+      grid.passages.delete(linked);
+      delete linked.passageName;
+    });
+    grid.passages.delete(tile);
+    delete tile.passageName;
+    return tile;
+  });
 }
 
 function fireCanBurn(grid, tile) {

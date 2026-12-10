@@ -191,7 +191,7 @@ The game features a hybrid dialogue system combining story cutscenes, NPC conver
 - **Combat Banter** (`story.js` battleEvents): In-battle dialogue triggered by turn, enemy HP, weapon triangle, or terrain
 - **Speech Bubbles** (`scene.js`): In-world character dialogue during battles with auto-positioning
 
-For detailed documentation, see [`DIALOGUE_SYSTEM_IMPLEMENTATION.md`](./DIALOGUE_SYSTEM_IMPLEMENTATION.md).
+For detailed documentation, see [`DIALOGUE_SYSTEM_IMPLEMENTATION.md`](./docs/archive/DIALOGUE_SYSTEM_IMPLEMENTATION.md).
 
 | Order | Workstream | Acceptance |
 | --- | --- | --- |
@@ -329,6 +329,24 @@ The bundled skinned character models use procedural walk, cast, strike and recoi
 - Oimo.js ragdoll physics on unit defeat
 - anime.js animated UI: damage numbers, HP bars, level-up, screen transitions
 
+## Gridless prologue experiment (opt-in)
+
+An experimental, separate slice of *The Niche in the Rain* on branch `experimental/gridless-traversal`. It does not touch Story Mode, saves, stage JSON, tabletop, multiplayer or the editor.
+
+- Code: `public/js/gridless.js` (continuous positions, radius-aware navigation, explicit passages, commands, turn scheduler, story director, checkpoints), `public/js/gridlessUI.js` (Babylon scene + HUD), `public/css/gridless.css`, tests in `tests/gridless.test.cjs`.
+- Stable IDs: niche `stillbell-niche`, breach `ruin-outer-wall-breach`.
+- Checkpoint: `localStorage['tactics-bell.experimental.gridless-prologue.v1']` (readable JSON, schema `tactics-bell.gridless-prologue`, version 1). The legacy `tactics-bell-save` key is never touched.
+- Try it: title screen → **Gridless Prologue (experimental)**. Click the ground to walk and the glowing niche to take the Stillbell. On contact (or **Engage**) combat starts in place. Click to move within the displayed budget, click an enemy or **Attack nearest**, then select **End turn**. When the Stillbell opens the breach, choose **Save checkpoint**, reload the page, select **Resume Gridless Checkpoint**, and click the breach.
+- Camera controls match the battle view. Drag to orbit, right-drag to pan in **Free Cam**, and scroll or pinch to zoom. **Follow Alina** tracks her movement. Switching back to **Free Cam** restores the previous view. **Reset view** fits the current area.
+- After escaping to the forest, follow the marked downhill road to **Smoke Over Alderbrook**. The ambush starts after the opening dialogue. Use the stone trough for cover and spend an action near Tomas to escort him before the fire kills him. Defeat the raiders or survive the Stillbell's emergency activation to resolve the ambush. Checkpoints preserve health, the Stillbell, initiative and Tomas's outcome. Older forest and inn-lane checkpoints still work.
+- **Gridless Market Road** loads the Stage Editor's original Market Road layout. Click through the market's west doorway, choose **Breach wall**, and click the east wall from within 5 m. A hit removes one point of structural HP. At zero HP, the wall clears from movement and sight. **Save checkpoint** stores the changed walls and player position separately from Story Mode. Select **Resume Market Road** after reloading.
+- **Gridless Hillside House** loads the Stage Editor's authored ground area, cellar, upper floor, attic, and cave. Click a passage marker or select its named route. Pick up the lockpick kit in the hall and click the pantry door from nearby to reach the cellar stairs. Save on any floor and select **Resume Hillside House** to restore that area, position, collected items, and unlocked doors. This exploration preview shows the current floor on its own.
+- **Gridless Royal Keep** loads the authored keep grounds, waiting room, inner portcullis, and raised gallery. Follow the paved approach, take the key from the waiting room, and click the inner portcullis from nearby. The matching key opens it without a roll. Select **Gallery stair → Raised gallery** to climb from the hall. **Resume Royal Keep** restores the current floor, collected key, and unlocked gate. The keep exploration preview displays one floor at a time.
+- **Gridless Bellmarch** loads the authored district and dusk audience quest. Click the ground to explore or choose a destination and select **Walk**. Follow the market lead to the archive, then visit the estate gate. Use **Wait until 18:00** when you arrive early. The audience runs from **18:00 to 20:00**. **Resume Bellmarch** restores the current position, district clock, and quest step, which also determines whether the gate is open. This preview covers district traversal and the audience rather than the full legacy district simulation.
+- **Gridless Rooftop Drill** loads the authored street, roof deck, ladder, and Archer and Mage spawns. Use **Street ladder → Roof deck** on the Archer's turn to climb, then end the turn to let the Mage fire. Fireball can break the existing supports. When they fail, the deck and its ladder route disappear, and roof occupants fall and take damage. Save and resume to preserve the damage, landing positions, and turn. Ranged attacks measure distance in three dimensions, walls and the deck can block shots, and window cover raises the hit DC.
+- **Gridless Roof Gap Drill** loads the authored two-deck layout and both ladders. Start as the Archer on the west deck, then select **Jump to East roof (4 m)**. The jump option appears at an authored edge and requires a clear landing on the same level. When the Mage collapses a deck, its ladder disappears and jumps to that deck are disabled. **Resume Roof Gap Drill** restores the current deck, movement budget, and collapsed supports.
+- Known gaps: no real-time-with-pause scheduler (commands are scheduler-agnostic so one can be added), no weapon triangle/burn/stun/heal, square-inflated collision footprints, one hand-built area set, no full campaign conversion.
+
 ## Terrain Models
 
 Handcrafted OBJ tile models are bundled in `public/models/terrain/` and loaded
@@ -409,4 +427,3 @@ az containerapp up \
 docker build -t tactics-bell .
 docker run -p 8080:8080 tactics-bell
 ```
-
