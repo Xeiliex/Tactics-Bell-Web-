@@ -1550,7 +1550,7 @@ GameUI.prototype.playCutscene = function (chapterTitle, lines, onComplete) {
     speakerEl.textContent = line.speaker || '';
     textEl.textContent    = line.text    || '';
     var key = (line.speaker || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    var aliases = {'vespera':'ally-vespera','luna':'merchant-luna','reis':'captain-reis','vex':'keeper-vex'};
+    var aliases = {'ser-garren':'ally-garren','garren':'ally-garren','vespera':'ally-vespera','luna':'merchant-luna','reis':'captain-reis','vex':'keeper-vex'};
     var portrait = line.portraitId || (key !== 'narrator' &&
       (aliases[key] || (key.startsWith('captain-reis') ? 'captain-reis' : key)));
     setDialoguePortrait(document.getElementById('screen-cutscene'),portrait || null);
