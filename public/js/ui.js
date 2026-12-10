@@ -70,6 +70,7 @@ function GameUI(game) {
       self.hideActionMenu();
       document.getElementById('battle-inventory').classList.add('hidden');
     } else if (event.code === 'Space' && !event.repeat &&
+        document.getElementById('screen-gridless').classList.contains('hidden') &&
         !/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(event.target.tagName)) {
       var combat = self.game.combat;
       if (combat && (combat.state === COMBAT_STATE.PLAYER_SELECT || combat.state === COMBAT_STATE.PLAYER_ACTION)) {
@@ -1035,24 +1036,28 @@ function buildContextualActions(unit, combat) {
 }
 
 GameUI.prototype._renderWheel = function (unit, actions, skills) {
-  var wheel = document.getElementById('context-wheel');
-  var list = document.getElementById('context-wheel-items');
   var scene = this.game.scene;
   var nodes = scene && scene._unitNodes[unit.id];
   var mesh = nodes && (nodes.body || nodes.model);
-  if (!mesh || !scene.scene.activeCamera) return;
+  if (mesh) renderContextWheel('context-wheel', scene.scene, mesh, actions, skills, this.hideActionMenu.bind(this));
+};
+
+function renderContextWheel(id, scene, mesh, actions, skills, close) {
+  if (!scene.activeCamera) return;
+  var engine = scene.getEngine();
+  var wheel = document.getElementById(id);
+  var list = document.getElementById(id + '-items');
   var pos = mesh.getAbsolutePosition().clone();
   pos.y += 0.55;
-  var width = scene.engine.getRenderWidth(), height = scene.engine.getRenderHeight();
-  var projected = BABYLON.Vector3.Project(pos, BABYLON.Matrix.Identity(), scene.scene.getTransformMatrix(),
-    scene.scene.activeCamera.viewport.toGlobal(width, height));
-  var rect = scene.engine.getRenderingCanvas().getBoundingClientRect();
+  var width = engine.getRenderWidth(), height = engine.getRenderHeight();
+  var projected = BABYLON.Vector3.Project(pos, BABYLON.Matrix.Identity(), scene.getTransformMatrix(),
+    scene.activeCamera.viewport.toGlobal(width, height));
+  var rect = engine.getRenderingCanvas().getBoundingClientRect();
   var x = rect.left + projected.x * rect.width / width;
   var y = rect.top + projected.y * rect.height / height;
   wheel.style.left = Math.max(Math.min(140, window.innerWidth / 2), Math.min(window.innerWidth - 140, x)) + 'px';
   wheel.style.top = Math.max(Math.min(140, window.innerHeight / 2), Math.min(window.innerHeight - 140, y)) + 'px';
   list.replaceChildren();
-  var self = this;
   actions.forEach(function (action, i) {
     var angle = -Math.PI / 2 + i * Math.PI * 2 / actions.length;
     var button = document.createElement('button');
@@ -1063,14 +1068,14 @@ GameUI.prototype._renderWheel = function (unit, actions, skills) {
     button.style.setProperty('--wheel-x', Math.round(Math.cos(angle) * 100) + 'px');
     button.style.setProperty('--wheel-y', Math.round(Math.sin(angle) * 100) + 'px');
     button.addEventListener('click', function () {
-      self.hideActionMenu();
+      close();
       action.run();
     });
     list.appendChild(button);
   });
-  document.getElementById('context-wheel-back').hidden = !skills;
+  document.getElementById(id + '-back').hidden = !skills;
   wheel.classList.remove('hidden');
-};
+}
 
 GameUI.prototype.showActionMenu = function (unit) {
   if (!unit || !this.game.combat) return;
