@@ -3,6 +3,14 @@ var MARKET_DIRECTIONS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
 var MARKET_ROAD_PORTS = { straight: [0, 2], bend: [0, 1], tee: [0, 1, 3],
   cross: [0, 1, 2, 3], end: [0] };
 
+function marketLockAccess(unit, door) {
+  var inventory = unit.inventory || [];
+  var training = CLASSES[unit.classId] && CLASSES[unit.classId].lockpickBonus;
+  if (door.keyId && inventory.includes('key:' + door.keyId)) return { key: true };
+  if (training || inventory.includes('lockpick-kit')) return { bonus: training || 0 };
+  return null;
+}
+
 function createBattlefield(stage, options) {
   stage = Math.max(1, Math.trunc(Number(stage)) || 1);
   if (stage === 1 && options.get('scenario') === 'market-road') return createMarketGrid();
@@ -468,7 +476,7 @@ function createHillsideGrid(variant) {
   function edge(row, col, direction, kind, details) {
     market.features.push(Object.assign({ id: 'hillside-' + row + '-' + col + '-' + direction,
       row: row, col: col, direction: direction, kind: kind, material: 'brick',
-      hp: kind === 'wall' ? 2 : 1 }, details));
+      hp: materialEdgeHp((details && details.material) || 'brick', kind) }, details));
   }
   function perimeter(cells, openings, material) {
     var footprint = new Set(cells.map(function (cell) { return cell.join(','); }));
@@ -846,6 +854,24 @@ function describeImpact(grid, impact, force = 1) {
     return { id: feature.id, hp: Math.max(0, feature.hp - force) };
   });
   return { impact: { row: impact.row, col: impact.col }, changes: changes };
+}
+
+function fireballImpactForce(damage) {
+  return Math.min(2, Math.max(1, Math.ceil(damage / 12)));
+}
+
+function removeMarketRoofDeck(grid, house) {
+  return (house.roofCells || []).map(function ([row, col]) {
+    var tile = grid.getTile(row, col);
+    tile.terrain = TERRAIN.VOID;
+    (grid.passages.get(tile) || []).forEach(function (linked) {
+      grid.passages.delete(linked);
+      delete linked.passageName;
+    });
+    grid.passages.delete(tile);
+    delete tile.passageName;
+    return tile;
+  });
 }
 
 function fireCanBurn(grid, tile) {
