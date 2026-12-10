@@ -222,15 +222,16 @@ StoryManager.prototype._getPlayerName = function () {
   if (this.game && this.game.player && this.game.player.name) {
     return this.game.player.name;
   }
-  return DEFAULT_PLAYER_NAME;
+  return this.game?.partyConfig?.[0]?.name || DEFAULT_PLAYER_NAME;
 };
 
 StoryManager.prototype._resolveLines = function (lines) {
   var name = this._getPlayerName();
   return (lines || []).map(function (line) {
     return {
-      speaker: String(line.speaker || '').replace(/\{playerName\}/g, name),
-      text:    String(line.text || '').replace(/\{playerName\}/g, name)
+      portraitId: line.portraitId || (line.speaker === '{playerName}' && name === DEFAULT_PLAYER_NAME ? 'alina' : undefined),
+      speaker: String(line.speaker || '').replace(/\{playerName\}/g, () => name),
+      text:    String(line.text || '').replace(/\{playerName\}/g, () => name)
     };
   });
 };
@@ -244,6 +245,11 @@ StoryManager.prototype.startStory = function (chapterIdx) {
 
 StoryManager.prototype._currentChapter = function () {
   return STORY_CHAPTERS[this._chapterIdx] || null;
+};
+
+StoryManager.prototype.saveState = function () { return {chapter:this._chapterIdx}; };
+StoryManager.prototype.loadState = function (saved) {
+  if (Number.isInteger(saved?.chapter) && STORY_CHAPTERS[saved.chapter]) this._chapterIdx = saved.chapter;
 };
 
 StoryManager.prototype.getChapterIndex = function () {
@@ -291,6 +297,12 @@ StoryManager.prototype.onBattleVictory = function (expGained, loot) {
 
   var gains = game.distributeExp(expGained);
   game.awardBattleGold();
+  if (chapter?.id === 0 && game.loot && !game.player.inventory.includes('stillbell')) {
+    var salvage = game.loot.rollLootTable('ruin_fallen_crew');
+    game.loot.addItem(game.player.inventory,'stillbell');
+    game.player.inventory.push(...salvage.items);
+    game.gold += salvage.gold;
+  }
 
   var doLevelUp = function (callback) {
     if (gains) {
@@ -326,10 +338,15 @@ StoryManager.prototype.onBattleVictory = function (expGained, loot) {
       if (nextChapter) {
         self._battleEventsUsed = {};
         var launchNext = function () {
-          game.stage++;
+          game.stage = nextChapter.stageId;
           game.saveProgress();
           game.ui.playCutscene(nextChapter.title, self._resolveLines(nextChapter.opening), function () {
-            game.startBattle(false);
+            if (nextChapter.id === 3 && game.enterStoryBellmarch) {
+              game.npc?.setFlag('bellmarchStakesKnown',true);
+              game.enterStoryBellmarch();
+            } else {
+              game.startBattle(false);
+            }
           });
         };
 

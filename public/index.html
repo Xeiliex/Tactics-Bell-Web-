@@ -43,14 +43,17 @@
   </div>
 
   <main id="screen-title" class="screen active">
+    <canvas id="title-bg-canvas" aria-hidden="true" hidden></canvas>
     <div class="title-content">
       <h1>Tactics Bell</h1>
       <p>Turn-based battles in destructible towns.</p>
       <nav class="title-menu" aria-label="Main menu">
-        <a class="workspace-control workspace-primary" href="#editor">Stage Editor <span aria-hidden="true">↗</span></a>
-        <button class="workspace-control" id="btn-quick-match" type="button">Quick Battle</button>
-        <button class="workspace-control" id="btn-story-mode" type="button">Story Mode</button>
+        <button class="workspace-control workspace-primary" id="btn-instant-demo" type="button">▶ Play Act I Demo (Instant)</button>
+        <button class="workspace-control" id="btn-story-mode" type="button">Story Mode (Custom Party)</button>
+        <button class="workspace-control hidden" id="btn-continue-game" type="button">Continue</button>
         <button class="workspace-control workspace-primary" id="btn-bellmarch" type="button">Explore Bellmarch</button>
+        <a class="workspace-control" href="#editor">Stage Editor <span aria-hidden="true">↗</span></a>
+        <button class="workspace-control" id="btn-quick-match" type="button">Quick Battle</button>
         <a class="workspace-control" href="street-lab/index.html">Street Lab</a>
         <button class="workspace-control" id="btn-new-game" type="button">Custom Campaign</button>
         <button class="workspace-control" id="btn-multiplayer" type="button">Multiplayer</button>
@@ -154,8 +157,12 @@
         <button id="bellmarch-save">Save journey</button> <button id="bellmarch-exit">Leave town</button></div>
     </header>
     <aside class="bellmarch-journal" aria-label="Quest journal" id="bellmarch-journal"></aside>
-    <aside class="bellmarch-panel">
-      <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
+    <div class="bellmarch-bottom">
+      <details class="bellmarch-events" open><summary>World events</summary>
+        <ol id="bellmarch-message" role="log" aria-label="World events"></ol>
+      </details>
+      <aside class="bellmarch-panel">
+        <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
       <div class="bellmarch-controls">
         <button id="bellmarch-camp" aria-expanded="false">Party Camp</button>
         <span id="bellmarch-camp-party" hidden>
@@ -164,26 +171,26 @@
           <button type="button" data-camp-npc="ally-garren">Talk to Ser Garren</button>
         </span>
       </div>
-      <div class="bellmarch-controls">
-        <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
-      </div>
-      <div class="bellmarch-controls">
-        <select id="bellmarch-wait-until" aria-label="Wait until">
-          <option value="30">30 minutes</option><option value="480">08:00</option><option value="540">09:00</option>
-          <option value="1080">18:00</option><option value="1200">20:00</option>
-        </select><button id="bellmarch-wait">Wait</button>
-      </div>
-      <div class="bellmarch-controls">
-        <button id="bellmarch-interact">Interact</button>
-        <button id="bellmarch-shop" hidden>Trade with Luna</button>
-        <button id="bellmarch-camp-supplies">Camp supplies</button>
-        <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
-        <button id="bellmarch-story" hidden>Continue story</button>
-      </div>
-    </aside>
-    <details class="bellmarch-events" open><summary>World events</summary>
-      <ol id="bellmarch-message" role="log" aria-label="World events"></ol>
-    </details>
+        <div class="bellmarch-controls">
+          <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
+        </div>
+        <div class="bellmarch-controls">
+          <select id="bellmarch-wait-until" aria-label="Wait until">
+            <option value="30">30 minutes</option><option value="480">08:00</option><option value="540">09:00</option>
+            <option value="1080">18:00</option><option value="1200">20:00</option>
+          </select><button id="bellmarch-wait">Wait</button>
+        </div>
+        <div class="bellmarch-controls">
+          <button id="bellmarch-interact">Interact</button>
+          <select id="bellmarch-opening" aria-label="Nearby doors and windows" hidden></select>
+          <button id="bellmarch-operate-opening" type="button" hidden>Use opening</button>
+          <button id="bellmarch-shop" hidden>Trade with Luna</button>
+          <button id="bellmarch-camp-supplies">Camp supplies</button>
+          <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
+          <button id="bellmarch-story" hidden>Continue story</button>
+        </div>
+      </aside>
+    </div>
     <dialog id="bellmarch-dialog">
       <p id="bellmarch-dialog-text"></p>
       <div id="bellmarch-dialog-choices" class="bellmarch-controls"></div>
@@ -284,11 +291,12 @@
             <button id="battle-action-camera" type="button" aria-pressed="false">Action Cam</button>
             <button id="battle-action-skip" type="button" hidden>Skip camera shot</button>
             <button id="btn-town-roofs" type="button" hidden>Hide roofs</button>
+            <select id="battle-floor-view" aria-label="Floor view" hidden></select>
             <button id="btn-fullscreen" class="btn-icon" title="Enter Fullscreen" aria-label="Enter Fullscreen">&#x26F6;</button>
           </div>
           <div class="battle-controls" role="group" aria-label="Turn actions">
             <button class="workspace-control" id="btn-wait" type="button" hidden>Skip Turn</button>
-            <button id="btn-cancel-potion" type="button" hidden>Cancel throw</button>
+            <button id="btn-cancel-potion" type="button" hidden>Cancel aim</button>
             <button id="btn-playtest-act" type="button" hidden>Act without moving</button>
             <select id="playtest-move" aria-label="Move current unit" hidden></select>
             <select id="playtest-target" aria-label="Playtest target" hidden></select>
@@ -429,6 +437,7 @@
     <div class="cutscene-body">
       <div class="cutscene-chapter-title" id="cutscene-chapter-title"></div>
       <div class="cutscene-dialog-box">
+        <div class="npc-portrait-wrap hidden"><img data-npc-portrait alt="" /></div>
         <div class="cutscene-speaker" id="cutscene-speaker"></div>
         <div class="cutscene-text" id="cutscene-text"></div>
         <button class="btn-primary cutscene-advance" id="btn-cutscene-advance">▶ Continue</button>
@@ -440,6 +449,7 @@
   <!-- ══════════════ NPC DIALOGUE SCREEN ══════════════ -->
   <div id="screen-npc-dialogue" class="screen hidden">
     <div class="npc-dialogue-container">
+      <div class="npc-portrait-wrap hidden"><img data-npc-portrait alt="" /></div>
       <div class="npc-header">
         <div data-npc-name></div>
         <div data-npc-title></div>
@@ -569,11 +579,15 @@
           </div>
           <button id="editor-generate" type="button">Generate Terrain</button>
           <button id="editor-generate-badlands" type="button">Generate Badlands</button>
+          <label><input id="editor-town-upper-floor" type="checkbox"> Add a cottage upper floor</label>
           <button id="editor-market-template" type="button">Load Market Road</button>
           <button id="editor-hillside-template" type="button">Load Hillside House</button>
           <button id="editor-rooftop-template" type="button">Load Rooftop Drill</button>
           <button id="editor-roof-gap-template" type="button">Load Roof Gap Drill</button>
           <button id="editor-royal-keep-template" type="button">Load Royal Keep</button>
+          <button id="editor-cottage-template" type="button">Load Two-room Cottage</button>
+          <button id="editor-two-story-template" type="button">Load Two-story Cottage</button>
+          <button id="editor-window-template" type="button">Load Window Drill</button>
           <button id="editor-bellmarch-template" type="button">Load Bellmarch</button>
         </div>
       </details>
@@ -583,8 +597,21 @@
         <div class="editor-modes" role="group" aria-label="Placement mode">
           <button id="editor-btn-terrain" aria-pressed="true" aria-controls="terrain-selector" type="button">Terrain</button>
           <button id="editor-btn-brick" aria-pressed="false" aria-controls="brick-placement" type="button">Buildings</button>
+          <button id="editor-btn-windows" aria-pressed="false" aria-controls="window-placement" type="button">Windows</button>
           <button id="editor-btn-units" aria-pressed="false" aria-controls="unit-placement" type="button">Units</button>
           <button id="editor-btn-props" aria-pressed="false" aria-controls="prop-placement" type="button">Props</button>
+        </div>
+        <div class="editor-tool-options" id="window-placement" hidden>
+          <label>Opening <select id="editor-window-opening">
+            <option value="ordinary">Cottage window</option>
+            <option value="arrow-slit">Arrow slit</option>
+            <option value="noble">Noble window</option>
+          </select></label>
+          <label>Window faces <select id="editor-window-facing">
+            <option value="0">North</option><option value="1">East</option>
+            <option value="2">South</option><option value="3">West</option>
+          </select></label>
+          <label><input id="editor-window-shuttered" type="checkbox"> Start shuttered</label>
         </div>
         <div class="editor-tool-options" id="terrain-selector">
           <div id="terrain-palette" class="editor-fields" role="group" aria-label="Terrain type">
@@ -614,6 +641,7 @@
         </div>
         <div class="editor-tool-options" id="brick-placement" hidden>
           <label>Building footprint <select id="editor-brick-footprint">
+            <option value="two-room-cottage">Two-room cottage · 5 × 4</option>
             <option value="house">House · 3 × 2</option>
             <option value="keep">Royal keep · 5 × 3</option>
             <option value="cottage">Cottage · 1 × 1</option>
@@ -701,6 +729,7 @@
   <script src="js/multiplayer.js"></script>
   <script src="js/loop.js"></script>
   <script src="js/data.js"></script>
+  <script src="js/characterArtDirection.js"></script>
   <script src="js/terrain.js"></script>
   <script src="js/grid.js"></script>
   <script src="js/marketTerrain.js"></script>
@@ -716,6 +745,8 @@
   <script src="js/combat.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/story.js"></script>
+  <script src="js/loot.js"></script>
+  <script src="js/rumors.js"></script>
   <script src="js/world-npc.js"></script>
   <script src="js/npc-dialogue-ui.js"></script>
   <script src="js/bellmarch.js"></script>

@@ -88,9 +88,10 @@ function GameUI(game) {
 
 // ─── Screen switching ─────────────────────────────────────────────────────────
 
-GameUI.prototype.showScreen = function (id) {
+GameUI.prototype.showScreen = function (id, { immediate = false } = {}) {
   var screen = document.getElementById(id);
   if (!screen || (screen === this._currentScreen && !screen.classList.contains('hidden'))) return;
+  if (id !== 'screen-title') this.game.disposeTitleBackdrop?.();
   if (id !== 'screen-battle') {
     this.hideActionMenu();
     document.getElementById('battle-inventory').classList.add('hidden');
@@ -101,11 +102,12 @@ GameUI.prototype.showScreen = function (id) {
     element.classList.toggle('active', active);
   });
   this._currentScreen = screen;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (immediate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     screen.style.opacity = '1';
   } else {
     anime({ targets: screen, opacity: [0, 1], duration: 180, easing: 'easeOutQuad' });
   }
+  if (id === 'screen-title') this.game.refreshTitleBackdrop?.();
 };
 
 // ─── Title screen ─────────────────────────────────────────────────────────────
@@ -960,7 +962,14 @@ GameUI.prototype._fillUnitPanel = function (unit) {
     return item === 'healing-potion';
   }).length];
   new Set(inventory.filter(function (item) { return item !== 'healing-potion'; }))
-    .forEach(function (item) { items.push(worldItemName(item)); });
+    .forEach(item => {
+      const definition = this.game.loot?.getItem(item);
+      items.push((definition?.name || worldItemName(item)) + (definition?.bound ? ' (bound)' : ''));
+    });
+  if (this.game.loot) {
+    const load = this.game.loot.calculateLoad(inventory,unit.equipped);
+    items.push(load.carriedKg + ' kg · ' + load.band + ' load');
+  }
   document.getElementById('unit-inventory').textContent = items.join(' · ');
 
   var ratio = unit.hpRatio() * 100;
@@ -1022,6 +1031,24 @@ function buildContextualActions(unit, combat) {
       }
     });
   }
+  if (combat.arrowSlitTiles?.(unit).length) {
+    actions.push({label: 'Arrow slits', run: () => combat.showArrowSlits(unit)});
+  }
+  if (!unit.hasActed && combat.windowArrowTargets?.(unit).length) {
+    Object.entries(WINDOW_PROJECTILES).forEach(([id, projectile]) => {
+      actions.push({label: 'Shoot window · ' + projectile.label,
+        title: projectile.shatterChance + '% chance to shatter on impact',
+        run: () => combat.beginWindowArrow(unit, id)});
+    });
+  }
+  (combat.adjacentWindows?.(unit) || []).forEach(window => {
+    actions.push({label: window.shuttered ? 'Open shutters' : 'Close shutters',
+      run: () => combat.toggleShutter(unit, window.id)});
+  });
+  (combat.adjacentDoors?.(unit) || []).filter(door => !door.locked && typeof door.closed === 'boolean').forEach(door => {
+    actions.push({label: (door.closed ? 'Open ' : 'Close ') + (door.name || 'door'),
+      run: () => combat.setDoorClosed(unit, door.id, !door.closed)});
+  });
   if (!unit.hasActed) combat.adjacentLocks(unit).forEach(function (door) {
     var access = combat.lockAccess(unit, door);
     actions.push({
@@ -1175,6 +1202,15 @@ GameUI.prototype._buildPartyCard = function (unit) {
   });
   card.id = 'party-card-' + unit.id;
   card.className = 'party-card' + (unit.isPlayer ? ' party-card-player' : '');
+  card.oncontextmenu = event => {
+    const combat = this.game.combat;
+    if (!combat || combat.currentUnit() !== unit || unit.hasActed ||
+        ![COMBAT_STATE.PLAYER_SELECT,COMBAT_STATE.PLAYER_MOVE,COMBAT_STATE.PLAYER_ACTION].includes(combat.state)) return;
+    event.preventDefault();
+    combat.scene.clearHighlights();
+    combat.state = COMBAT_STATE.PLAYER_ACTION;
+    this.showActionMenu(unit);
+  };
   var ratio = unit.hpRatio() * 100;
   var bgPos  = (1 - unit.hpRatio()) * 100;
   // Use portrait if available, otherwise fall back to emoji
@@ -1513,6 +1549,11 @@ GameUI.prototype.playCutscene = function (chapterTitle, lines, onComplete) {
     var line = lines[idx];
     speakerEl.textContent = line.speaker || '';
     textEl.textContent    = line.text    || '';
+    var key = (line.speaker || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    var aliases = {'vespera':'ally-vespera','luna':'merchant-luna','reis':'captain-reis','vex':'keeper-vex'};
+    var portrait = line.portraitId || (key !== 'narrator' &&
+      (aliases[key] || (key.startsWith('captain-reis') ? 'captain-reis' : key)));
+    setDialoguePortrait(document.getElementById('screen-cutscene'),portrait || null);
     anime({ targets: textEl, opacity: [0, 1], duration: 300, easing: 'easeOutQuart' });
   };
 

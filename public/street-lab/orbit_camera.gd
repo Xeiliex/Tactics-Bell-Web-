@@ -30,6 +30,11 @@ func reset_view() -> void:
 func follow(unit: Node3D) -> void:
 	subject = unit
 
+func focus(unit: Node3D) -> void:
+	follow(unit)
+	target = unit.global_position
+	update_pose()
+
 func _process(delta: float) -> void:
 	if is_instance_valid(subject):
 		target = target.lerp(subject.global_position,1.0 - exp(-8.0 * delta))

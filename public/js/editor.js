@@ -46,7 +46,8 @@ ScenarioEditor.prototype.init = function(canvasId) {
   
   this.engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true }, true);
   this.scene = new BABYLON.Scene(this.engine);
-  this.scene.clearColor = new BABYLON.Color4(0.066, 0.10, 0.112, 1);
+  configureStageImageProcessing(this.scene);
+  createStageSky(this.scene);
   
   console.log('✅ [EDITOR] Engine and scene created');
   
@@ -140,7 +141,7 @@ ScenarioEditor.prototype.render = function() {
   
   // Clear old geometry (keep camera and lights)
   var meshesToRemove = this.scene.meshes.filter(function(m) {
-    return m.name !== 'camera' && !m.name.includes('Light');
+    return m.name !== 'camera' && m.name !== 'stage-sky' && !m.name.includes('Light');
   });
   var materials = new Set(meshesToRemove.map(function (mesh) { return mesh.material; }).filter(Boolean));
   
@@ -168,7 +169,6 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
   
   var self = this;
   var terrain = this._scenario.terrain;
-  var royalKeep = this._scenario.market?.buildings?.some(house => house.style === 'royal-keep');
   var waterFlow = stageWaterRoute(this._scenario.market?.riverPath);
   this._stageWaterFlow = waterFlow;
   var tileSize = 1;
@@ -195,7 +195,9 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
       // Create material with terrain color
       var marketPaving = bellmarchMarketTile(this._scenario.market?.marketSquare,r,c) &&
         applyMarketPaving(tile,terrainType,r,c,tileSize);
-      if (!marketPaving && (!royalKeep || !applyKeepGround(tile, terrainType, r, c, tileSize))) {
+      var textured = marketPaving || (this._scenario.market || ['dirt_path','riverbank'].includes(terrainType)) &&
+        applyKeepGround(tile, terrainType, r, c, tileSize);
+      if (!textured) {
         var color = self._getTerrainColor(terrainType);
         var mat = new BABYLON.StandardMaterial('tileMat_' + r + '_' + c, self.scene);
         mat.diffuseColor.set(0, 0, 0);
@@ -213,12 +215,11 @@ ScenarioEditor.prototype._renderTerrainGrid = function() {
         type: 'terrain'
       };
       if (terrainType === 'forest') buildStageTrees(this.scene, worldPos, tileSize);
-      if (royalKeep && terrainType === 'grass' &&
-          (!this._scenario.district || bellmarchMarketTile(this._scenario.market.marketSquare,r,c) ||
-            r >= 14 && r <= 28 && c >= 30 && c <= 43)) meadow.push(tile.position);
+      if (this._scenario.market && terrainType === 'grass') meadow.push(tile.position);
+      var terrainAt = (rr,cc) => terrain[rr]?.[cc];
       addStageRelief(this.scene, tile, tileSize, terrainType, r, c,
         function (rr, cc) { return terrain[rr] && terrain[rr][cc] === 'mountain'; },
-        waterFlow.get(r + ',' + c) || inferredWaterFlow(r, c, function (rr, cc) { return terrain[rr]?.[cc]; }));
+        waterFlow.get(r + ',' + c) || inferredWaterFlow(r,c,terrainAt), stageFluid(terrainType) ? stageShoreMask(r,c,terrainAt) : undefined);
       
       if (r === 0 && c === 0) {
         console.log('✅ [EDITOR] First tile created with metadata:', tile.metadata, 'pickable:', tile.isPickable);
@@ -244,15 +245,19 @@ ScenarioEditor.prototype._renderKitPreview = function () {
   };
   this._loadMarketModel = GameScene.prototype._loadMarketModel;
   this.renderMarketFeatures = GameScene.prototype.renderMarketFeatures;
+  this.renderShapedWindow = GameScene.prototype.renderShapedWindow;
   this.renderRoomLoot = GameScene.prototype.renderRoomLoot;
   this._labelPassage = GameScene.prototype._labelPassage;
+  this.floorVisible = GameScene.prototype.floorVisible;
+  this.refreshMarketFloor = GameScene.prototype.refreshMarketFloor;
   var areas = new Map();
   (kit.areas || []).forEach(function (area) {
     area.cells.forEach(function ([row,col]) { areas.set(row + ',' + col, area.name); });
   });
-  GameScene.prototype.renderKitSurfaces.call(this, {
+  this._terrainGrid = {
     market: kit, getTile: function (row,col) { return { area: areas.get(row + ',' + col) }; }
-  });
+  };
+  GameScene.prototype.renderKitSurfaces.call(this,this._terrainGrid);
   var time = document.getElementById('editor-bellmarch-light');
   time.hidden = !kit.marketSquare;
   if (kit.marketSquare) lightMarketSquare(this,Number(time.value));
@@ -297,8 +302,8 @@ ScenarioEditor.prototype._renderGridLines = function() {
     lines.push([new BABYLON.Vector3(edge, 0.012, -half), new BABYLON.Vector3(edge, 0.012, half)]);
   }
   var grid = BABYLON.MeshBuilder.CreateLineSystem('editor-grid', { lines: lines }, this.scene);
-  grid.color = new BABYLON.Color3(0.20, 0.29, 0.27);
-  grid.alpha = this._scenario.market?.marketSquare ? 0.18 : 0.65;
+  grid.color = BABYLON.Color3.FromHexString('#1c2420');
+  grid.alpha = this._scenario.market ? 0.14 : 0.65;
   grid.isPickable = false;
 };
 
@@ -436,6 +441,14 @@ ScenarioEditor.prototype._onTerrainTileClick = function(row, col) {
     this._placePropAt(row, col);
   } else if (this._paintMode === 'brick') {
     this.placeBrickBuilding(row, col);
+  } else if (this._paintMode === 'windows') {
+    var opening = document.getElementById('editor-window-opening').value;
+    var direction = Number(document.getElementById('editor-window-facing').value);
+    var placedWindow = placeWindowEdge(this._scenario,row,col,direction,opening,
+      document.getElementById('editor-window-shuttered').checked);
+    document.getElementById('editor-status-text').textContent = placedWindow ? 'Window placed.' :
+      'Choose an edge between two usable tiles on the same floor. Windows can replace walls, not doors or fences.';
+    if (placedWindow) this.render();
   }
 };
 
@@ -457,6 +470,8 @@ ScenarioEditor.prototype.placeBrickBuilding = function (row, col) {
   var props = this._propManager;
   var options = {
     royalKeep: footprint === 'keep',
+    typeId: footprint === 'two-room-cottage' ? footprint : undefined,
+    closedDoors: true,
     backDoor: document.getElementById('editor-back-door').checked,
     fence: document.getElementById('editor-yard-fence').checked,
     isBuildable: function (r, c) {
@@ -468,13 +483,14 @@ ScenarioEditor.prototype.placeBrickBuilding = function (row, col) {
     options.isBuildable(row, col) && stampTownBuilding(market, this._scenario.width, row, col, direction, walkable, options);
   if (!placed) {
     status.textContent = options.royalKeep ? 'The keep needs a clear 5 × 3 footprint and a walkable door approach.' :
+      options.typeId ? 'The two-room cottage needs a clear 5 × 4 footprint and a walkable door approach.' :
       houseMode ? 'The house needs six clear tiles and a walkable door approach.' :
       'Choose a clear grass, sand, or dirt lot with walkable ground at the door.';
     return;
   }
   this._scenario.market = market;
   direction = houseMode ? placed.direction : market.floors.at(-1).doorDirection;
-  status.textContent = (options.royalKeep ? 'Royal keep' : houseMode ? 'Two-room house' : 'Brick cottage') +
+  status.textContent = (options.royalKeep ? 'Royal keep' : options.typeId ? 'Two-room cottage' : houseMode ? 'Two-room house' : 'Brick cottage') +
     ' placed at ' + row + ', ' + col +
     ' with a ' + ['north', 'east', 'south', 'west'][direction] + '-facing door.' +
     (document.getElementById('editor-yard-fence').checked && !market.features.some(function (item) {
@@ -681,8 +697,8 @@ ScenarioEditor.prototype.loadScenario = function(name) {
 ScenarioEditor.prototype.setScenario = function (scenario, preserveCampaign) {
   this._pickBellmarchLocation = null;
   if (!scenario.market?.marketSquare && this._scenario?.market?.marketSquare) {
-    this.scene.clearColor = new BABYLON.Color4(.08,.09,.12,1);
     this.scene.fogMode = BABYLON.Scene.FOGMODE_NONE;
+    updateStageSky(this.scene, false);
     var sun = this.scene.getLightByName('dir'), sky = this.scene.getLightByName('hemi');
     sun.direction.set(-.5,-1,-.5);
     sun.diffuse.set(1,1,1);

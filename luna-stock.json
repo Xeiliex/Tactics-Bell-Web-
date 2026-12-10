@@ -1,0 +1,10 @@
+{
+  "healing-potion": {
+    "price": 6,
+    "quantity": 5
+  },
+  "lockpick-kit": {
+    "price": 10,
+    "quantity": 2
+  }
+}

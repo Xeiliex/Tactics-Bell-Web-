@@ -248,8 +248,8 @@ var WORLD_NPCS = {
     }
   },
 
-  'sage-keeper': {
-    id: 'sage-keeper',
+  'keeper-vex': {
+    id: 'keeper-vex',
     name: 'Keeper Vex',
     title: 'High Priestess of the Archive',
     location: 'Bellmarch - Archive Tower',
@@ -510,11 +510,120 @@ var WORLD_NPCS = {
  * Manages NPC dialogue trees, choices, and persistent state.
  * @param {object} game - The global game object
  */
+var BACKGROUND_TO_ORIGIN = {
+  soldier:'deserter', scholar:'archivist', wanderer:'courier',
+  noble:'heir', outcast:'courier', mystic:'archivist'
+};
+
+function addWorldContact(id,name,title,location,text,choices = []) {
+  WORLD_NPCS[id] = {id,name,title,location,firstMeet:'greeting',
+    dialogue:{greeting:{speaker:name,text,choices}}};
+  return WORLD_NPCS[id].dialogue;
+}
+
+var brennanDialogue = addWorldContact('tavern-brennan','Brennan','Innkeeper','Bellmarch - Tavern',
+  'Drink if you want to. I have a few things to tell you if you have time to listen.',[
+    {text:'Have you heard anything from the north ridge?',next:'ruin-rumor',requiresFlag:'bellmarchStakesKnown'},
+    {text:'I should be going',next:null}
+  ]);
+brennanDialogue['ruin-rumor'] = {speaker:'Brennan',
+  text:'Someone has been coming and going from the hillside ruin. I can show you the old trail on your map.',
+  choices:[{text:'Mark the ruin on my map',next:'ruin-marked',grantRumor:'rumor-unquiet-ruin'}]};
+brennanDialogue['ruin-marked'] = {speaker:'Brennan',text:'Follow the north ridge. Take care near the broken gallery.'};
+addWorldContact('survivor-tomas','Tomas','Alderbrook survivor','Bellmarch - Market Square',
+  'I saw crates stashed beneath the south bridge before the riders set the town on fire.',[
+    {text:'Where exactly?',next:null,grantRumor:'rumor-south-bridge-crates'}]);
+addWorldContact('factor-halden','Halden','Market factor','Bellmarch - Market Square',
+  'The Alderbrook freight ledger never arrived. If you find it, bring it here.');
+addWorldContact('kin-mina','Mina','Alderbrook resident','Bellmarch - Market Square',
+  'Kess promised to send word if the road turned bad. Have you heard anything?');
+addWorldContact('fence-fenn','Fenn','Secondhand dealer','Bellmarch - Market Square',
+  'I trade in odds and ends. Families have first claim on anything I recognize.');
+addWorldContact('kin-hilda','Hilda','Alderbrook resident','Bellmarch - Market Square',
+  'Dorn kept his harness plate polished even when the rest of his kit was falling apart.');
+
+var lunaDialogue = WORLD_NPCS['merchant-luna'].dialogue;
+lunaDialogue.greeting.choices.push(
+  {text:'How is Tomas?',next:'tomas-saved',requiresLife:['survivor-tomas','alive']},
+  {text:'Did Tomas make it out?',next:'tomas-dead',requiresLife:['survivor-tomas','dead']});
+lunaDialogue['tomas-saved'] = {speaker:'Luna',text:'He is here in the square. Give him time, then ask what he saw in Alderbrook.'};
+lunaDialogue['tomas-dead'] = {speaker:'Luna',text:'I heard what happened. I will let his family know when I find them.'};
+
+var originReveals = {
+  deserter:'I deserted. There was no honor in the order I was given.',
+  archivist:'I kept the old records. Someone wanted those records destroyed.',
+  courier:'I carried messages between people who could not meet in public.',
+  heir:'My family taught me what to say in a court and what to keep to myself.'
+};
+for (const [origin,line] of Object.entries(originReveals)) {
+  const sareth = WORLD_NPCS['ally-sareth'].dialogue;
+  sareth.campfire.choices.unshift({text:'Tell Sareth about your past',next:'reveal-' + origin,origin});
+  sareth['reveal-' + origin] = {speaker:'{playerName}',text:line,origin,setFlag:'originRevealed'};
+  const reis = WORLD_NPCS['captain-reis'].dialogue;
+  reis.greeting.choices.unshift({text:'Tell Reis about your past',next:'origin-' + origin + '-reis',
+    origin,requiresFlag:'originRevealed'});
+  reis['origin-' + origin + '-reis'] = {speaker:'Captain Reis',text:'That explains why you noticed what the others missed.'};
+}
+
 function NPCManager(game) {
   this.game = game;
   this.npcState = {}; // Keyed by NPC ID: { current dialogue node, choices made, etc. }
+  this.flags = {};
+  this.quests = {
+    'alderbrook-ledger': {status:'available',npc:'survivor-tomas'},
+    'dusk-audience': {status:'active',npc:'captain-reis',description:'Speak to Captain Reis.',
+      fallbackRoute:'Read the note on the Watch Station desk.'}
+  };
   this._initializeNPCState();
 }
+
+NPCManager.prototype._resolveNpcId = function (npcId) {
+  return npcId === 'sage-keeper' ? 'keeper-vex' : npcId;
+};
+
+NPCManager.prototype._getPlayerOrigin = function () {
+  const raw = this.game?.playerOrigin || this.game?.player?.backgroundId;
+  if (!raw) return null;
+  const key = String(raw).toLowerCase();
+  return BACKGROUND_TO_ORIGIN[key] || key;
+};
+
+NPCManager.prototype.setFlag = function (id,value = true) { this.flags[id] = value; };
+NPCManager.prototype.hasFlag = function (id) { return this.flags[id] === true; };
+NPCManager.prototype.getQuest = function (id) { return this.quests[id] || null; };
+NPCManager.prototype.isNPCAlive = function (id) { return this.getNPCState(id)?.life === 'alive'; };
+NPCManager.prototype.isNPCDead = function (id) { return this.getNPCState(id)?.life === 'dead'; };
+
+NPCManager.prototype.markNPCSaved = function (id) {
+  const state = this.getNPCState(id);
+  if (!state || state.life === 'dead') return false;
+  state.life = 'alive';
+  state.saved = true;
+  return true;
+};
+
+NPCManager.prototype.markNPCDead = function (id,reason) {
+  const state = this.getNPCState(id);
+  if (!state || state.life === 'dead') return false;
+  state.life = 'dead';
+  state.deathReason = reason;
+  state.saved = false;
+  state.dead = true;
+  state.deathCause = reason || 'unknown';
+  state.cause = reason;
+  for (const quest of Object.values(this.quests)) {
+    if (quest.npc !== this._resolveNpcId(id) || ['complete','skipped'].includes(quest.status)) continue;
+    if (quest.fallbackRoute) {
+      quest.fallbackActive = true;
+      quest.description = quest.fallbackRoute;
+    } else {
+      quest.status = 'skipped';
+      quest.skippedReason = 'npc_dead';
+    }
+  }
+  this.game?.rumors?.syncWithNPCDeaths();
+  return true;
+};
 
 NPCManager.prototype._initializeNPCState = function () {
   for (var npcId in WORLD_NPCS) {
@@ -522,6 +631,7 @@ NPCManager.prototype._initializeNPCState = function () {
       var npc = WORLD_NPCS[npcId];
       this.npcState[npcId] = {
         visited: false,
+        life: npcId === 'survivor-tomas' ? 'at_risk' : 'alive',
         currentNode: npc.firstMeet,
         choices: {},
         saved: false,
@@ -538,18 +648,27 @@ NPCManager.prototype._initializeNPCState = function () {
  * @returns {object} Dialogue node or null
  */
 NPCManager.prototype.getDialogueNode = function (npcId, nodeId) {
-  var npc = WORLD_NPCS[npcId];
-  if (!npc) { return null; }
+  npcId = this._resolveNpcId(npcId);
+  var npc = this.getNPC(npcId);
+  if (!npc || !this.isNPCAlive(npcId)) { return null; }
 
   nodeId = nodeId || npc.firstMeet;
   var node = npc.dialogue[nodeId];
 
-  if (node) {
+  if (node && (!node.origin || node.origin === this._getPlayerOrigin())) {
     this.npcState[npcId].currentNode = nodeId;
     this.npcState[npcId].visited = true;
+    if (node.setFlag) this.setFlag(node.setFlag);
+    const resolve = text => String(text || '').replace(/\{playerName\}/g,() => this.game?.player?.name || 'Alina');
+    return {...node,speaker:resolve(node.speaker),text:resolve(node.text),choices:this._visibleChoices(node)};
   }
+  return null;
+};
 
-  return node || null;
+NPCManager.prototype._visibleChoices = function (node) {
+  return (node.choices || []).filter(choice => (!choice.origin || choice.origin === this._getPlayerOrigin()) &&
+    (!choice.requiresFlag || this.hasFlag(choice.requiresFlag)) &&
+    (!choice.requiresLife || this.getNPCState(choice.requiresLife[0])?.life === choice.requiresLife[1]));
 };
 
 NPCManager.prototype.getOpeningNode = function (npcId) {
@@ -570,23 +689,6 @@ NPCManager.prototype.getOpeningNode = function (npcId) {
   return this.getNPC(npcId)?.firstMeet || null;
 };
 
-NPCManager.prototype.markNPCSaved = function (npcId) {
-  var state = this.getNPCState(npcId);
-  if (!state || state.dead) return false;
-  state.saved = true;
-  return true;
-};
-
-NPCManager.prototype.markNPCDead = function (npcId, cause) {
-  var state = this.getNPCState(npcId);
-  if (!state) return false;
-  state.saved = false;
-  state.dead = true;
-  state.deathCause = cause || 'unknown';
-  state.cause = cause;
-  return true;
-};
-
 /**
  * Record a choice made by the player in dialogue.
  * @param {string} npcId - NPC identifier
@@ -594,18 +696,17 @@ NPCManager.prototype.markNPCDead = function (npcId, cause) {
  * @returns {string} Next node ID or null
  */
 NPCManager.prototype.recordChoice = function (npcId, choiceIdx) {
-  var npc = WORLD_NPCS[npcId];
-  var currentNodeId = this.npcState[npcId].currentNode;
-  var currentNode = npc.dialogue[currentNodeId];
-
-  if (!currentNode || !currentNode.choices || !currentNode.choices[choiceIdx]) {
-    return null;
-  }
-
-  var choice = currentNode.choices[choiceIdx];
+  npcId = this._resolveNpcId(npcId);
+  const npc = this.getNPC(npcId);
+  if (!npc || !this.isNPCAlive(npcId)) return null;
+  const currentNodeId = this.npcState[npcId].currentNode;
+  const currentNode = npc.dialogue[currentNodeId];
+  const choice = currentNode && this._visibleChoices(currentNode)[choiceIdx];
+  if (!choice) return null;
 
   // Record the choice
-  this.npcState[npcId].choices[currentNodeId] = choiceIdx;
+  this.npcState[npcId].choices[currentNodeId] = currentNode.choices.indexOf(choice);
+  if (choice.grantRumor) this.game?.rumors?.hearRumor(choice.grantRumor);
 
   // Trigger any side effects (e.g., quest flags, rewards)
   if (npc.onChoice && npc.onChoice[choice.text]) {
@@ -622,7 +723,7 @@ NPCManager.prototype.recordChoice = function (npcId, choiceIdx) {
  * @returns {object}
  */
 NPCManager.prototype.getNPCState = function (npcId) {
-  return this.npcState[npcId] || null;
+  return this.npcState[this._resolveNpcId(npcId)] || null;
 };
 
 /**
@@ -631,7 +732,8 @@ NPCManager.prototype.getNPCState = function (npcId) {
  * @returns {object}
  */
 NPCManager.prototype.getNPC = function (npcId) {
-  return WORLD_NPCS[npcId] || null;
+  const id = this._resolveNpcId(npcId);
+  return Object.hasOwn(WORLD_NPCS,id) ? WORLD_NPCS[id] : null;
 };
 
 /**
@@ -644,7 +746,7 @@ NPCManager.prototype.getNPCsByLocation = function (location) {
   for (var npcId in WORLD_NPCS) {
     if (WORLD_NPCS.hasOwnProperty(npcId)) {
       var npc = WORLD_NPCS[npcId];
-      if (npc.location === location) {
+      if (npc.location === location && this.isNPCAlive(npcId)) {
         result.push(npc);
       }
     }
@@ -657,7 +759,7 @@ NPCManager.prototype.getNPCsByLocation = function (location) {
  * @returns {object}
  */
 NPCManager.prototype.saveState = function () {
-  return { npcState: this.npcState };
+  return JSON.parse(JSON.stringify({npcState:this.npcState,flags:this.flags,quests:this.quests}));
 };
 
 /**
@@ -665,18 +767,16 @@ NPCManager.prototype.saveState = function () {
  * @param {object} savedState
  */
 NPCManager.prototype.loadState = function (savedState) {
-  if (savedState && savedState.npcState) {
-    for (var npcId in WORLD_NPCS) {
-      if (!WORLD_NPCS.hasOwnProperty(npcId)) continue;
-      var saved = savedState.npcState[npcId] || {};
-      this.npcState[npcId] = Object.assign({
-        visited: false,
-        currentNode: WORLD_NPCS[npcId].firstMeet,
-        choices: {},
-        saved: false,
-        dead: false
-      }, saved);
-      this.npcState[npcId].choices = saved.choices || {};
-    }
+  if (!savedState) return;
+  for (const [id,state] of Object.entries(savedState.npcState || {})) {
+    const resolved = this._resolveNpcId(id);
+    if (!Object.hasOwn(this.npcState,resolved)) continue;
+    Object.assign(this.npcState[resolved],state);
+    if (state.dead) this.npcState[resolved].life = 'dead';
+    else if (state.saved && !state.life) this.npcState[resolved].life = 'alive';
+  }
+  Object.assign(this.flags,savedState.flags || {});
+  for (const [id,quest] of Object.entries(savedState.quests || {})) {
+    if (Object.hasOwn(this.quests,id)) Object.assign(this.quests[id],quest);
   }
 };

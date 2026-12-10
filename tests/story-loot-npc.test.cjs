@@ -26,7 +26,7 @@ test('opening maps have connected spawns, a ruin niche, bridge, houses and Tomas
 
 test('equipment moves between inventory and slots and changes stats without stacking', () => {
   vm.runInNewContext(source + `
-    const game = {loot: new LootManager(STORY_LOOT_CATALOG)};
+    const game = {loot: new LootManager()};
     const unit = new Character({classId:'warrior', inventory:['raider-blade'], loot:game.loot});
     const base = unit.atk;
     assert.equal(equipInventoryItem(game, unit, 'raider-blade'), true);

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const source = ['data', 'grid', 'marketTerrain', 'character', 'combat', 'story'].map(name =>
   fs.readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
 const verify = script => vm.runInNewContext(source + '\n' + script, { assert });
-const gameSource = source + '\n' + ['bellmarch', 'game'].map(name =>
+const gameSource = source + '\n' + ['bellmarch', 'rumors', 'loot', 'game'].map(name =>
   fs.readFileSync(path.join(__dirname, '../public/js', name + '.js'), 'utf8')).join('\n');
 
 function verifyGame(script) {
@@ -37,6 +37,7 @@ function verifyGame(script) {
     NPCManager.prototype.saveState = () => ({});
     NPCManager.prototype.loadState = noop;
     NPCManager.prototype.getNPCState = noop;
+    NPCManager.prototype.isNPCAlive = () => false;
     function GameScene() { return new Proxy({engine:null,cameraRig:{resetControl:{},reset:noop}},
       {get:(target,key)=>key in target ? target[key] : noop}); }
     function focusMarketSquare() {}
