@@ -135,7 +135,7 @@ Issue Level
 ## 📝 How to Use This
 
 ### For Quick Orientation
-1. Read [ROADMAP.md](./ROADMAP.md) intro (5 min)
+1. Read [ROADMAP.md](../../ROADMAP.md) intro (5 min)
 2. Check "Recommended Execution Order" table (2 min)
 3. Done! You understand the plan.
 

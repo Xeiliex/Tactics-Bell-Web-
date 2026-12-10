@@ -284,7 +284,7 @@ This covers: **exposition**, **obstacles**, **antagonists**, **character growth*
 **For quick reference:**
 - [`DIALOGUE_SYSTEM_PLAN.md`](./DIALOGUE_SYSTEM_PLAN.md) - Original high-level plan
 - [`DIALOGUE_SYSTEM_IMPLEMENTATION.md`](./DIALOGUE_SYSTEM_IMPLEMENTATION.md) - Detailed implementation guide
-- [`README.md`](./README.md) - Updated with dialogue system section
+- [`README.md`](../../README.md) - Updated with dialogue system section
 - Code comments in `world-npc.js` and `npc-dialogue-ui.js`
 
 ---

@@ -301,8 +301,13 @@ var game = (function () {
         g.npc = new NPCManager(g);
         g.npc.loadState(save.npc);
         g.bellmarchStakesKnown = !!save.bellmarchStakesKnown;
-        g.story = Number.isInteger(save.storyChapter) ? new StoryManager(g) : null;
-        if (g.story) g.story.restoreChapter(save.storyChapter);
+        var savedChapter = save.bellmarch?.story
+          ? (Number.isInteger(save.bellmarch.storyChapter) ? save.bellmarch.storyChapter :
+            Number.isInteger(save.storyChapter) ? save.storyChapter : 3)
+          : save.bellmarch ? null : save.storyChapter;
+        g.story = Number.isInteger(savedChapter) && savedChapter >= 0 &&
+          savedChapter < STORY_CHAPTERS.length ? new StoryManager(g) : null;
+        if (g.story) g.story.restoreChapter(savedChapter);
 
         if (save.party && save.party.length > 0) {
           g.partyConfig = save.party.map(function (m) {
@@ -648,14 +653,9 @@ var game = (function () {
     }
 
     if (savedDistrict) {
-      if (savedDistrict) {
-        g.story = savedDistrict.story ? new StoryManager(g) : null;
-        if (g.story) g.story.restoreChapter(
-          Number.isInteger(savedDistrict.storyChapter) ? savedDistrict.storyChapter : 3);
-        [g.player,...g.allies].forEach((unit,index) => {
-          if (Number.isFinite(g.partyConfig[index]?.hp)) unit.hp = g.partyConfig[index].hp;
-        });
-      }
+      [g.player,...g.allies].forEach((unit,index) => {
+        if (Number.isFinite(g.partyConfig[index]?.hp)) unit.hp = g.partyConfig[index].hp;
+      });
       openBellmarch(createBellmarchScenario(),savedDistrict);
       g._pendingSave = null;
       return;
@@ -819,10 +819,7 @@ var game = (function () {
       weatherBadge.className = 'weather-' + g.weather.id;
     }
 
-    // 12. Start
-    g.combat.start();
-
-    // 12b. Attach story battle-event hook (fired at the start of each new round)
+    // 12. Attach story battle-event hook before combat starts.
     if (roundStarted) {
       g.combat.onNewRound = roundStarted;
     } else if (g.story) {
@@ -832,6 +829,7 @@ var game = (function () {
         if (lines) { g.ui.showBattleEventDialog(lines, null); }
       };
     }
+    g.combat.start();
 
     // 13. Battle is ready - no loading screen to dismiss
     return civilians;
@@ -932,9 +930,9 @@ var game = (function () {
       mergeBellmarchBattle(session.state,grid,members,civilians);
       flags.forEach(([member,player,ally]) => { member.isPlayer = player; member.isAlly = ally; member.bellmarchMoving = false; });
       if (!session.party.some(unit => unit.isAlive())) {
-        session.party[0].hp = 1;
         session.state.party = bellmarchCopy(session.scenario.district.entry);
       }
+      session.party.forEach(unit => { if (!unit.isAlive()) unit.hp = 1; });
       if (won) { session.state.cleared.market = true; g.gold += 15; }
       g.combat.closed = true;
       g.scene.dispose();
@@ -945,7 +943,7 @@ var game = (function () {
     }
     var participants = members.map(entry => entry.member);
     civilians = _mountBattle(participants.concat(enemies),() => returnToTown(true),() => returnToTown(false),
-      undefined,{focus:grid.market.marketSquare?.focus || trigger,time:session.state.minute % BELLMARCH_DAY,party:participants});
+      function () {},{focus:grid.market.marketSquare?.focus || trigger,time:session.state.minute % BELLMARCH_DAY,party:participants});
   }
 
   function playEditorScenario(scenario, returnToEditor, campaignStage) {
@@ -1269,7 +1267,21 @@ var game = (function () {
 
   function onRetry() {
     // Keep player level/EXP but reset HP and start the same stage again
-    g.player.restoreHp();
+    [g.player].concat(g.allies).forEach(function (unit, index) {
+      unit.restoreHp();
+      unit.encounterUsed = false;
+      unit.statusEffects = { burn: 0, stun: 0 };
+      unit.hiddenInBrush = false;
+      unit.wetUntil = 0;
+      if (g.partyConfig && g.partyConfig[index]) g.partyConfig[index].hp = unit.hp;
+    });
+    g.stillbellTriggered = false;
+    if (g.story) {
+      var prefix = g.story._chapterIdx + '_';
+      Object.keys(g.story._battleEventsUsed).forEach(function (key) {
+        if (key.indexOf(prefix) === 0) delete g.story._battleEventsUsed[key];
+      });
+    }
     startBattle(false);
   }
 

@@ -10,7 +10,7 @@
 ## 📋 What Was Built
 
 ### 1. **World NPC System** ✅
-**File:** [`public/js/world-npc.js`](./public/js/world-npc.js) (21.3 KB)
+**File:** [`public/js/world-npc.js`](../../public/js/world-npc.js) (21.3 KB)
 
 **Features:**
 - Complete branching dialogue tree system for NPCs
@@ -42,7 +42,7 @@ npcManager.loadState(state)
 ---
 
 ### 2. **NPC Dialogue UI System** ✅
-**File:** [`public/js/npc-dialogue-ui.js`](./public/js/npc-dialogue-ui.js) (3.8 KB)
+**File:** [`public/js/npc-dialogue-ui.js`](../../public/js/npc-dialogue-ui.js) (3.8 KB)
 
 **Features:**
 - Full-screen dialogue screen with NPC info
@@ -59,7 +59,7 @@ showNPCDialogue(gameUI, npcManager, npcId, onComplete)
 ---
 
 ### 3. **HTML Dialogue Screen** ✅
-**File:** [`public/index.html`](./public/index.html) (lines 296-303)
+**File:** [`public/index.html`](../../public/index.html) (lines 296-303)
 
 **Added:**
 - NPC dialogue screen div with data attributes
@@ -69,7 +69,7 @@ showNPCDialogue(gameUI, npcManager, npcId, onComplete)
 ---
 
 ### 4. **CSS Styling** ✅
-**File:** [`public/css/style.css`](./public/css/style.css) (lines 2548-2641)
+**File:** [`public/css/style.css`](../../public/css/style.css) (lines 2548-2641)
 
 **Features:**
 - Fantasy-themed dialogue box styling
@@ -89,7 +89,7 @@ showNPCDialogue(gameUI, npcManager, npcId, onComplete)
 ---
 
 ### 5. **Game Integration** ✅
-**File:** [`public/js/game.js`](./public/js/game.js)
+**File:** [`public/js/game.js`](../../public/js/game.js)
 
 **Changes:**
 - Added `npc` field to game object (line 24)
@@ -344,11 +344,11 @@ NPC {
 
 | File | Lines | Purpose | Status |
 |------|-------|---------|--------|
-| [`world-npc.js`](./public/js/world-npc.js) | 650 | NPC data + manager | ✅ Complete |
-| [`npc-dialogue-ui.js`](./public/js/npc-dialogue-ui.js) | 115 | UI rendering | ✅ Complete |
-| [`style.css`](./public/css/style.css) | +90 | NPC dialogue styling | ✅ Complete |
-| [`index.html`](./public/index.html) | +8 | NPC screen HTML | ✅ Complete |
-| [`game.js`](./public/js/game.js) | +2 | NPCManager init | ✅ Complete |
+| [`world-npc.js`](../../public/js/world-npc.js) | 650 | NPC data + manager | ✅ Complete |
+| [`npc-dialogue-ui.js`](../../public/js/npc-dialogue-ui.js) | 115 | UI rendering | ✅ Complete |
+| [`style.css`](../../public/css/style.css) | +90 | NPC dialogue styling | ✅ Complete |
+| [`index.html`](../../public/index.html) | +8 | NPC screen HTML | ✅ Complete |
+| [`game.js`](../../public/js/game.js) | +2 | NPCManager init | ✅ Complete |
 | [`DIALOGUE_SYSTEM_PLAN.md`](./DIALOGUE_SYSTEM_PLAN.md) | - | High-level plan | ✅ Reference |
 
 ---
@@ -385,10 +385,10 @@ NPC {
 ## 📞 Support & Questions
 
 **Where to find code:**
-- NPC definitions: [`public/js/world-npc.js`](./public/js/world-npc.js) lines 1-650
-- NPCManager class: [`public/js/world-npc.js`](./public/js/world-npc.js) lines 300-650
-- UI rendering: [`public/js/npc-dialogue-ui.js`](./public/js/npc-dialogue-ui.js)
-- Styling: [`public/css/style.css`](./public/css/style.css) lines 2548-2641
+- NPC definitions: [`public/js/world-npc.js`](../../public/js/world-npc.js) lines 1-650
+- NPCManager class: [`public/js/world-npc.js`](../../public/js/world-npc.js) lines 300-650
+- UI rendering: [`public/js/npc-dialogue-ui.js`](../../public/js/npc-dialogue-ui.js)
+- Styling: [`public/css/style.css`](../../public/css/style.css) lines 2548-2641
 
 **To add a new NPC:**
 1. Add entry to `WORLD_NPCS` object in world-npc.js

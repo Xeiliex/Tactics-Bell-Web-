@@ -235,7 +235,7 @@ Refer to these documents:
 - **"How do I submit the PR?"** → [SUBMISSION_GUIDE.md](./SUBMISSION_GUIDE.md)
 - **"What changed exactly?"** → [CHANGES_SUMMARY.md](./CHANGES_SUMMARY.md)
 - **"Did you verify the quality?"** → [VERIFICATION_REPORT.md](./VERIFICATION_REPORT.md)
-- **"What's the full roadmap?"** → [ROADMAP.md](./ROADMAP.md)
+- **"What's the full roadmap?"** → [ROADMAP.md](../../ROADMAP.md)
 - **"When's everything due?"** → [EXECUTION_PLAN.md](./EXECUTION_PLAN.md)
 
 ---
