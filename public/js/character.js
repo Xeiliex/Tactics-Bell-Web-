@@ -34,6 +34,8 @@ function Character(opts) {
   this.hairStyle    = opts.hairStyle    || 'none'; // id from HAIR_STYLES
   this.hairColor    = opts.hairColor    || 'dark'; // id from HAIR_COLORS
   this.inventory    = copyInventory(opts.inventory);
+  this.equipped     = Object.assign({}, opts.equipped);
+  this.loot         = opts.loot || (typeof game !== 'undefined' && game && game.loot) || null;
 
   // Grid position
   this.gridRow = 0;
@@ -80,6 +82,15 @@ Character.prototype._buildStats = function () {
   this.mag    = classData.baseStats.mag + raceData.statBonuses.mag + classData.statGrowth.mag * lvl + (bgBonus.mag || 0);
   this.spd    = classData.baseStats.spd + raceData.statBonuses.spd + classData.statGrowth.spd * lvl + (bgBonus.spd || 0);
   this.res    = classData.baseStats.res + raceData.statBonuses.res + classData.statGrowth.res * lvl + (bgBonus.res || 0);
+
+  var self = this;
+  Object.values(this.equipped).forEach(function (id) {
+    var item = self.loot && self.loot.getItem(id);
+    if (!item || !item.statMods) return;
+    ['atk', 'def', 'mag', 'spd', 'res'].forEach(function (stat) {
+      self[stat] += Number(item.statMods[stat]) || 0;
+    });
+  });
 
   this.moveRange   = classData.moveRange;
   this.attackRange = classData.attackRange;
@@ -322,6 +333,8 @@ function createPartyMember(opts) {
     level:             opts.level    || 1,
     exp:               opts.exp      || 0,
     inventory:         opts.inventory,
+    equipped:          opts.equipped,
+    loot:              opts.loot,
     isPlayer:          !!opts.isPlayer,
     isAlly:            !!opts.isAlly,
     isEnemy:           !!opts.isEnemy,

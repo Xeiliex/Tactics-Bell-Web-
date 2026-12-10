@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="vendor/fonts.css" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/workspace.css" />
+  <link rel="stylesheet" href="css/gridless.css" />
 </head>
 <body>
 
@@ -54,10 +55,90 @@
         <button class="workspace-control" id="btn-new-game" type="button">Custom Campaign</button>
         <button class="workspace-control" id="btn-multiplayer" type="button">Multiplayer</button>
         <button class="workspace-control hidden" id="btn-continue-game" type="button">Resume Journey</button>
+        <button class="workspace-control" id="btn-gridless" type="button">Gridless Prologue (experimental)</button>
+        <button class="workspace-control hidden" id="btn-gridless-resume" type="button">Resume Gridless Checkpoint</button>
+        <button class="workspace-control" id="btn-gridless-market" type="button">Gridless Market Road</button>
+        <button class="workspace-control hidden" id="btn-gridless-market-resume" type="button">Resume Market Road</button>
+        <button class="workspace-control" id="btn-gridless-hillside" type="button">Gridless Hillside House</button>
+        <button class="workspace-control hidden" id="btn-gridless-hillside-resume" type="button">Resume Hillside House</button>
+        <button class="workspace-control" id="btn-gridless-keep" type="button">Gridless Royal Keep</button>
+        <button class="workspace-control hidden" id="btn-gridless-keep-resume" type="button">Resume Royal Keep</button>
+        <button class="workspace-control" id="btn-gridless-bellmarch" type="button">Gridless Bellmarch</button>
+        <button class="workspace-control hidden" id="btn-gridless-bellmarch-resume" type="button">Resume Bellmarch</button>
+        <button class="workspace-control" id="btn-gridless-rooftop" type="button">Gridless Rooftop Drill</button>
+        <button class="workspace-control hidden" id="btn-gridless-rooftop-resume" type="button">Resume Rooftop Drill</button>
+        <button class="workspace-control" id="btn-gridless-roof-gap" type="button">Gridless Roof Gap Drill</button>
+        <button class="workspace-control hidden" id="btn-gridless-roof-gap-resume" type="button">Resume Roof Gap Drill</button>
       </nav>
       <button class="workspace-control title-graphics" id="btn-gfx-toggle" type="button">Graphics · High</button>
     </div>
   </main>
+
+  <!-- Experimental gridless prologue (opt-in) -->
+  <section id="screen-gridless" class="screen hidden" aria-label="Gridless playtest">
+    <canvas id="gridless-canvas" aria-label="Gridless scene"></canvas>
+    <header class="gridless-header">
+      <div><strong id="gridless-chapter">The Niche in the Rain</strong> <span class="gridless-tag">experimental</span>
+        <span id="gridless-area"></span></div>
+      <div>
+        <label>Camera <select id="gridless-camera-mode">
+          <option value="free">Free Cam</option>
+          <option value="follow">Follow Alina</option>
+        </select></label>
+        <button id="gridless-camera-reset" type="button">Reset view</button>
+        <button id="gridless-save" type="button">Save checkpoint</button>
+        <button id="gridless-load" type="button">Load checkpoint</button>
+        <button id="gridless-restart" type="button">Restart</button>
+        <button id="gridless-exit" type="button">Exit to title</button>
+      </div>
+    </header>
+    <aside class="gridless-panel" aria-label="Gridless controls">
+      <div id="gridless-mode"></div>
+      <div id="gridless-objective"></div>
+      <div id="gridless-budget"></div>
+      <div id="gridless-units"></div>
+      <div id="gridless-civilians" role="status" hidden></div>
+      <div class="gridless-actions" id="gridless-combat-actions" hidden>
+        <select id="gridless-skill" aria-label="Skill"></select>
+        <button id="gridless-attack" type="button">Attack nearest</button>
+        <button id="gridless-escort" type="button" hidden>Escort Tomas</button>
+        <button id="gridless-escort-civilian" type="button" hidden>Escort</button>
+        <button id="gridless-end" type="button">End turn</button>
+      </div>
+      <div class="gridless-actions" id="gridless-explore-actions" hidden>
+        <button id="gridless-engage" type="button">Engage</button>
+      </div>
+      <button id="gridless-breach" type="button" aria-pressed="false" hidden>Breach wall</button>
+      <div id="gridless-passages" class="gridless-actions" aria-label="Passages" hidden></div>
+      <div id="gridless-jumps" class="gridless-actions" aria-label="Roof jumps" hidden></div>
+      <div id="gridless-district" hidden>
+        <div id="gridless-district-clock"></div>
+        <label>Destination <select id="gridless-district-destination"></select></label>
+        <button id="gridless-district-walk" type="button">Walk</button>
+        <button id="gridless-district-interact" type="button">Interact</button>
+        <button id="gridless-district-wait" type="button">Wait 30 min</button>
+        <button id="gridless-district-window" type="button">Wait for opening</button>
+        <button id="gridless-district-luna-stop" type="button">Skip to Luna's next stop</button>
+        <button id="gridless-district-disturbance" type="button" disabled>Confront the market disturbance</button>
+        <ul id="gridless-npc-status" aria-label="Bellmarch residents"></ul>
+        <p id="gridless-luna-status"></p>
+        <button id="gridless-trade-open" type="button" disabled>Open Luna's trade</button>
+        <div id="gridless-trade" hidden>
+          <p id="gridless-trade-summary"></p>
+          <div id="gridless-trade-items"></div>
+          <button id="gridless-trade-close" type="button">Close trade</button>
+        </div>
+      </div>
+      <p class="gridless-help">Click to act. Drag to orbit, right-drag to pan in Free Cam, and scroll or pinch to zoom.</p>
+    </aside>
+    <ol id="gridless-log" role="log" aria-label="Gridless events"></ol>
+    <div id="gridless-story" class="gridless-story" hidden>
+      <p id="gridless-story-speaker"></p>
+      <p id="gridless-story-text"></p>
+      <button id="gridless-story-next" type="button">Continue</button>
+      <button id="gridless-story-close" type="button" hidden>Close</button>
+    </div>
+  </section>
 
   <section id="screen-bellmarch" class="screen hidden" aria-label="Bellmarch exploration">
     <canvas id="bellmarch-canvas" aria-label="Bellmarch district map"></canvas>
@@ -70,6 +151,14 @@
     <aside class="bellmarch-panel">
       <div class="bellmarch-controls"><button id="bellmarch-party-all">Whole party</button><span id="bellmarch-party"></span></div>
       <div class="bellmarch-controls">
+        <button id="bellmarch-camp" aria-expanded="false">Party Camp</button>
+        <span id="bellmarch-camp-party" hidden>
+          <button type="button" data-camp-npc="ally-sareth">Talk to Sareth</button>
+          <button type="button" data-camp-npc="ally-vespera">Talk to Vespera</button>
+          <button type="button" data-camp-npc="ally-garren">Talk to Ser Garren</button>
+        </span>
+      </div>
+      <div class="bellmarch-controls">
         <select id="bellmarch-destination" aria-label="District destination"></select><button id="bellmarch-travel">Move</button>
       </div>
       <div class="bellmarch-controls">
@@ -81,6 +170,7 @@
       <div class="bellmarch-controls">
         <button id="bellmarch-interact">Interact</button>
         <button id="bellmarch-shop" hidden>Trade with Luna</button>
+        <button id="bellmarch-camp-supplies">Camp supplies</button>
         <button id="bellmarch-fight" hidden>Investigate the disturbance</button>
         <button id="bellmarch-story" hidden>Continue story</button>
       </div>
@@ -609,6 +699,7 @@
   <script src="js/grid.js"></script>
   <script src="js/marketTerrain.js"></script>
   <script src="js/editorBattle.js"></script>
+  <script src="js/loot.js"></script>
   <script src="js/character.js"></script>
   <script src="js/battleCamera.js"></script>
   <script src="js/terrainRelief.js"></script>
@@ -625,6 +716,8 @@
   <script src="js/bellmarchUI.js"></script>
   <script src="js/bellmarchEditor.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/gridless.js"></script>
+  <script src="js/gridlessUI.js"></script>
   
   <!-- Editor system (Phase 1: Scenario Editor) -->
   <script src="js/editorConstants.js"></script>

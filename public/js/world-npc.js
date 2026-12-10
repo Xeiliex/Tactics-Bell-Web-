@@ -143,6 +143,16 @@ var WORLD_NPCS = {
           { text: 'We need to stop them', next: null },
           { text: 'Is there anything else I should know?', next: 'rumors' }
         ]
+      },
+      'tomas-saved': {
+        speaker: 'Luna',
+        text: 'Tomas made it here alive. I will find him a safe room and a hot meal; nobody who escaped Alderbrook should have to face the night alone.',
+        choices: [{ text: 'Thank you, Luna.', next: 'greeting' }]
+      },
+      'tomas-dead': {
+        speaker: 'Luna',
+        text: 'I heard Tomas was lost in the Alderbrook fire. I will keep a place for him in the refuge all the same. The living need somewhere to grieve.',
+        choices: [{ text: 'We will remember him.', next: 'greeting' }]
       }
     },
     state: { visited: false, choices: {} },
@@ -358,12 +368,137 @@ var WORLD_NPCS = {
         choices: [
           { text: 'Then let\'s make sure no one falls', next: null }
         ]
+      },
+      'origin-reveal': {
+        speaker: 'Sareth',
+        text: 'The Bell called to you because it remembers your bloodline, Alina. I knew the old songs as a child, but I hid what they meant. I should have told you before Alderbrook.',
+        choices: [
+          { text: 'Tell me everything', next: 'origin-truth' },
+          { text: 'You can tell me when you are ready', next: null }
+        ]
+      },
+      'origin-truth': {
+        speaker: 'Sareth',
+        text: 'Your mother was the last keeper of the first Bell. The origin songs say its bearer can hear every other Bell—but the power answers only when it chooses. I stayed beside you to keep that truth from becoming a target.',
+        choices: [
+          { text: 'We face it together', next: null }
+        ]
       }
     },
     state: { visited: false, choices: {} },
     onChoice: {
-      // Could affect party morale or story flags
+      'Tell me everything': function (game) {
+        game.npc.getNPCState('ally-sareth').originRevealed = true;
+      }
     }
+  },
+
+  'ally-vespera': {
+    id: 'ally-vespera',
+    name: 'Vespera',
+    title: 'Runaway witch',
+    location: 'Party Camp',
+    firstMeet: 'campfire',
+    emoji: '🔥',
+    dialogue: {
+      campfire: {
+        speaker: 'Vespera',
+        text: 'Come to inspect the cracks in my armor, darling? The fire did a rather thorough job of making me look vulnerable.',
+        choices: [
+          { text: 'You pulled people out of the fire. I saw you.', next: 'wicked-charm' },
+          { text: 'I still do not trust you.', next: 'cracked-armor' }
+        ]
+      },
+      'wicked-charm': {
+        speaker: 'Vespera',
+        text: 'How inconveniently observant. Keep that between us and I may let you believe I have a heart.',
+        choices: [
+          { text: 'Your secret is safe with me.', next: null },
+          { text: 'You are more than your act.', next: 'cracked-armor' }
+        ]
+      },
+      'cracked-armor': {
+        speaker: 'Vespera',
+        text: 'Trust is an expensive thing. I learned to wear a smile like armor; it is harder to notice when the real armor is cracked.',
+        choices: [
+          { text: 'You do not have to face this alone.', next: null },
+          { text: 'Keep your wicked charm. I will keep my guard up.', next: null }
+        ]
+      },
+      'tomas-saved': {
+        speaker: 'Vespera',
+        text: 'Tomas made it out. Perhaps there is room in this little band for one more miracle.',
+        choices: [{ text: 'You helped save him.', next: 'cracked-armor' }]
+      },
+      'tomas-dead': {
+        speaker: 'Vespera',
+        text: 'Tomas did not make it. I know what it is to be left behind in a fire. Do not mistake my silence for indifference.',
+        choices: [{ text: 'You do not have to face this alone.', next: 'cracked-armor' }]
+      }
+    },
+    state: { visited: false, choices: {} },
+    onChoice: {
+      'Your secret is safe with me.': function (game) {
+        game.npc.getNPCState('ally-vespera').trust = true;
+      },
+      'You do not have to face this alone.': function (game) {
+        game.npc.getNPCState('ally-vespera').trust = true;
+      }
+    }
+  },
+
+  'ally-garren': {
+    id: 'ally-garren',
+    name: 'Ser Garren',
+    title: 'Oath-sworn knight',
+    location: 'Party Camp',
+    firstMeet: 'campfire',
+    emoji: '🛡️',
+    dialogue: {
+      campfire: {
+        speaker: 'Ser Garren',
+        text: 'I have stood watch through worse nights, but not with so many unanswered questions. Ask what you need, Alina.',
+        choices: [
+          { text: 'Why do you stay with us?', next: 'oath' },
+          { text: 'You should rest, Ser Garren.', next: null }
+        ]
+      },
+      oath: {
+        speaker: 'Ser Garren',
+        text: 'My oath was meant to protect people, not a seal or a council. Alderbrook reminded me which side of that line I belong on.',
+        choices: [
+          { text: 'Then stand with us.', next: null }
+        ]
+      },
+      'tomas-saved': {
+        speaker: 'Ser Garren',
+        text: 'Tomas is alive. Alderbrook has already taken enough from us; I will see that he reaches safer ground.',
+        choices: [{ text: 'Your oath still matters.', next: 'oath' }]
+      },
+      'tomas-dead': {
+        speaker: 'Ser Garren',
+        text: 'I failed to bring Tomas out of the fire. I will carry that failure, and do better by the people who still need us.',
+        choices: [{ text: 'Your oath still matters.', next: 'oath' }]
+      }
+    },
+    state: { visited: false, choices: {} }
+  },
+
+  'survivor-tomas': {
+    id: 'survivor-tomas',
+    name: 'Tomas',
+    title: 'Alderbrook survivor',
+    location: 'Bellmarch - Refuge',
+    firstMeet: 'greeting',
+    emoji: '🧑‍🌾',
+    dialogue: {
+      greeting: {
+        speaker: 'Tomas',
+        text: 'I would not have made it out of Alderbrook without you. Bellmarch feels safe enough to breathe again.',
+        choices: [{ text: 'You are safe here, Tomas.', next: null }]
+      }
+    },
+    state: { visited: false, choices: {} }
   }
 };
 
@@ -388,7 +523,9 @@ NPCManager.prototype._initializeNPCState = function () {
       this.npcState[npcId] = {
         visited: false,
         currentNode: npc.firstMeet,
-        choices: {}
+        choices: {},
+        saved: false,
+        dead: false
       };
     }
   }
@@ -413,6 +550,41 @@ NPCManager.prototype.getDialogueNode = function (npcId, nodeId) {
   }
 
   return node || null;
+};
+
+NPCManager.prototype.getOpeningNode = function (npcId) {
+  var state = this.getNPCState(npcId);
+  if (npcId === 'ally-sareth' && this.game.bellmarchStakesKnown &&
+      state && !state.originRevealed) {
+    return 'origin-reveal';
+  }
+  var tomas = this.getNPCState('survivor-tomas');
+  if (state && !state.visited && tomas?.saved && !tomas.dead && npcId === 'merchant-luna') {
+    return 'tomas-saved';
+  }
+  if (state && !state.visited && tomas?.dead && npcId === 'merchant-luna') return 'tomas-dead';
+  if (state && !state.visited && tomas?.saved && !tomas.dead &&
+      ['ally-garren', 'ally-vespera'].includes(npcId)) return 'tomas-saved';
+  if (state && !state.visited && tomas?.dead &&
+      ['ally-garren', 'ally-vespera'].includes(npcId)) return 'tomas-dead';
+  return this.getNPC(npcId)?.firstMeet || null;
+};
+
+NPCManager.prototype.markNPCSaved = function (npcId) {
+  var state = this.getNPCState(npcId);
+  if (!state || state.dead) return false;
+  state.saved = true;
+  return true;
+};
+
+NPCManager.prototype.markNPCDead = function (npcId, cause) {
+  var state = this.getNPCState(npcId);
+  if (!state) return false;
+  state.saved = false;
+  state.dead = true;
+  state.deathCause = cause || 'unknown';
+  state.cause = cause;
+  return true;
 };
 
 /**
@@ -494,6 +666,17 @@ NPCManager.prototype.saveState = function () {
  */
 NPCManager.prototype.loadState = function (savedState) {
   if (savedState && savedState.npcState) {
-    this.npcState = savedState.npcState;
+    for (var npcId in WORLD_NPCS) {
+      if (!WORLD_NPCS.hasOwnProperty(npcId)) continue;
+      var saved = savedState.npcState[npcId] || {};
+      this.npcState[npcId] = Object.assign({
+        visited: false,
+        currentNode: WORLD_NPCS[npcId].firstMeet,
+        choices: {},
+        saved: false,
+        dead: false
+      }, saved);
+      this.npcState[npcId].choices = saved.choices || {};
+    }
   }
 };

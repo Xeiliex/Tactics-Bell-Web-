@@ -1,6 +1,17 @@
 /* jshint esversion: 6 */
 'use strict';
 
+var STORY_LOOT_CATALOG = {
+  items: {
+    'raider-blade': { name: 'Raider blade', slot: 'weapon_r', statMods: { atk: 2 } },
+    'raider-armor': { name: 'Raider armor', slot: 'armor', statMods: { def: 2, spd: -1 } }
+  },
+  lootTables: {
+    enemy_valen_raider: { gold: { min: 2, max: 5 }, rolls: 1,
+      pool: [{ itemId: 'raider-blade', weight: 1 }, { itemId: 'raider-armor', weight: 1 }, { weight: 2 }] }
+  }
+};
+
 // ═══════════════════════════════════════
 //  LOOT, INVENTORY, WEIGHT BANDS & SHOP
 // ═══════════════════════════════════════
