@@ -491,6 +491,7 @@ function buildStageTrees(scene, center, pitch) {
     leaves = new BABYLON.StandardMaterial(name, scene);
     leaves.diffuseColor = BABYLON.Color3.FromHexString(color);
     leaves.specularColor.set(0.02, 0.02, 0.02);
+    leaves.emissiveColor.set(0.035, 0.065, 0.025);
     return leaves;
   });
   var phase = Math.sin(37 * center.x + 17 * center.z);
@@ -539,19 +540,23 @@ function addStageRelief(scene, base, pitch, terrain, row, col, isRidge, flow, sh
     material = new BABYLON.StandardMaterial('ridge-surface', scene);
     material.diffuseColor.set(1, 1, 1);
     material.specularColor.set(0.04, 0.04, 0.04);
+    var stone = castleStoneMaterialTextures(scene);
+    material.diffuseTexture = stone.diffuse;
+    material.bumpTexture = stone.normal;
   }
   var resolution = 6;
-  var positions = [], indices = [], colors = [], normals = [];
+  var positions = [], indices = [], colors = [], normals = [], uvs = [];
   for (var z = 0; z <= resolution; z++) {
     for (var x = 0; x <= resolution; x++) {
       var gx = x / resolution - 0.5;
       var gz = z / resolution - 0.5;
       var height = ridgeHeight(row + gz, col + gx, isRidge);
       positions.push(gx * pitch, height * pitch + 0.004, gz * pitch);
+      uvs.push(col + gx, row + gz);
       var blend = Math.min(1, height / 0.62);
       var grain = 0.025 * Math.sin((row + gz) * 19 + (col + gx) * 29);
-      colors.push(0.35 + 0.29 * blend + grain, 0.49 + 0.09 * blend + grain,
-        0.27 + 0.23 * blend + grain, 1);
+      colors.push(0.35 + 0.21 * blend + grain, 0.49 + 0.06 * blend + grain,
+        0.27 + 0.25 * blend + grain, 1);
       if (x < resolution && z < resolution) {
         var i = z * (resolution + 1) + x;
         indices.push(i, i + 1, i + resolution + 1,
@@ -562,7 +567,7 @@ function addStageRelief(scene, base, pitch, terrain, row, col, isRidge, flow, sh
   BABYLON.VertexData.ComputeNormals(positions, indices, normals);
   var surface = new BABYLON.Mesh('ridge-surface', scene);
   var data = new BABYLON.VertexData();
-  Object.assign(data, { positions: positions, indices: indices, normals: normals, colors: colors });
+  Object.assign(data, { positions: positions, indices: indices, normals: normals, colors: colors, uvs: uvs });
   data.applyToMesh(surface);
   surface.parent = base;
   surface.material = material;
@@ -1000,7 +1005,7 @@ function marketModelMaterial(scene, materials, asset, meshName, roadSurface) {
     mat = new BABYLON.StandardMaterial('market-material-' + key, scene);
     mat.diffuseColor = BABYLON.Color3.FromHexString(
       meshName === 'bridge-water' ? '#347bad' : asset === 'river-bridge' ? '#916241' :
-      asset.indexOf('road-') === 0 ? '#77865c' :
+      asset.indexOf('road-') === 0 ? '#465239' :
       meshName === 'tapestry-trim' ? '#cfa059' :
       asset === 'castle-banner' || asset === 'hall-tapestry' ? '#aa314e' : asset === 'castle-portcullis' ? '#49423a' :
       asset.startsWith('keep-roof') ? '#4e5660' :
