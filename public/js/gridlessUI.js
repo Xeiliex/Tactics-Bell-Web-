@@ -845,6 +845,7 @@ var GridlessUI = (function () {
     updateRoofJumpControls(myTurn);
     updateDistrictHud();
     el('gridless-combat-actions').hidden = mode !== 'combat';
+    el('gridless-actions-wheel').disabled = !myTurn;
     el('gridless-attack').disabled = !myTurn || act.turn.acted;
     el('gridless-escort').hidden = battle?.tomasOutcome !== 'at-risk';
     el('gridless-escort').disabled = !myTurn || act.turn.acted;
@@ -1010,6 +1011,7 @@ var GridlessUI = (function () {
     on('gridless-escort', escortTomas);
     on('gridless-breach', function () { if (S?.scenarioId === IDS.marketRoad) { aimingBreach = !aimingBreach; } });
     on('gridless-end', endTurn);
+    on('gridless-actions-wheel', function () { showCombatWheel(false); });
     on('gridless-context-wheel-close', closeCombatWheel);
     on('gridless-context-wheel-back', function () { showCombatWheel(false); });
     el('screen-gridless').addEventListener('pointerdown', function (event) {

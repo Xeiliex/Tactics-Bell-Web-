@@ -1248,8 +1248,8 @@ html, body {
   transform: translateX(-50%);
   border-radius: 50%;
 }
-.context-wheel-close { bottom: 9px; width: 28px; height: 28px; }
-.context-wheel-back { top: 43%; width: 54px; height: 54px; }
+.context-wheel-close { bottom: 48px; width: 28px; height: 28px; }
+.context-wheel-back { top: 34%; width: 54px; height: 54px; }
 @keyframes wheel-fan {
   from { opacity: 0; transform: translate(-50%, -50%); }
 }
