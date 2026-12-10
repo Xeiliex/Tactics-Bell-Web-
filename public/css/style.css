@@ -6,6 +6,17 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
+  /* Character art-direction palette: hand-painted low-poly fantasy */
+  --character-navy:    #1d2d46;
+  --character-slate:   #3c4d68;
+  --character-steel:   #aeb4bb;
+  --character-leather: #6d4b32;
+  --character-cloth:   #3c5e86;
+  --character-teal:    #74a8a0;
+  --character-magic:   #5c82d6;
+  --character-burgundy:#722b37;
+  --character-fire:    #d67832;
+
   /* New Natural Color Palette */
   --parchment:     #f4f1e8;   /* aged parchment */
   --ink-dark:      #443834;   /* deep brown */
@@ -1141,17 +1152,18 @@ html, body {
 }
 
 .party-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  background: linear-gradient(145deg, rgba(29,45,70,0.97), rgba(14,25,42,0.97));
+  border: 1px solid rgba(174,180,187,0.38);
+  border-radius: 8px;
   padding: 5px 8px;
   min-width: 130px; max-width: 170px;
   opacity: 0.93;
   backdrop-filter: blur(4px);
   flex-shrink: 0;
   transition: border-color 0.2s ease;
+  box-shadow: inset 0 0 0 1px rgba(217,206,131,0.08), 0 5px 16px rgba(0,0,0,0.32);
 }
-.party-card-player { border-color: rgba(201,162,39,0.50); }
+.party-card-player { border-color: rgba(217,206,131,0.72); }
 .party-card-dead   { opacity: 0.30; }
 .party-card-header {
   display: flex; align-items: center; gap: 6px;
@@ -1645,9 +1657,11 @@ html, body {
 .party-portrait {
   width: 44px;
   height: 44px;
-  border-radius: 8px;
+  border-radius: 6px;
   object-fit: cover;
-  border: 1px solid var(--border);
+  border: 1px solid var(--character-steel);
+  background: var(--character-navy);
+  box-shadow: inset 0 0 8px rgba(0,0,0,0.45), 0 0 0 2px rgba(217,206,131,0.12);
   flex-shrink: 0;
 }
 
@@ -1655,9 +1669,11 @@ html, body {
 .review-portrait {
   width: 88px;
   height: 88px;
-  border-radius: 12px;
+  border-radius: 10px;
   object-fit: cover;
-  border: 2px solid var(--border);
+  border: 2px solid var(--character-steel);
+  background: var(--character-navy);
+  box-shadow: inset 0 0 12px rgba(0,0,0,0.55), 0 0 0 3px rgba(217,206,131,0.14);
 }
 
 /* ────────────────────────────────────────

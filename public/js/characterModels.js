@@ -292,7 +292,12 @@ CharacterModelComposer.prototype._addHead = function (root, config, skinColor, h
 
   // The outfits ship without a face mesh. Map the painted features over the front
   // of the rounded head while keeping the back and sides on the plain skin material.
-  var faceTexture = this._createFaceTexture(skinColor, { freckles: config.freckles });
+  var faceTexture = this._createFaceTexture(skinColor, {
+    freckles: config.freckles,
+    irisHex: config.irisHex,
+    browHex: config.browHex,
+    lipHex: config.lipHex
+  });
   var faceMaterial = new BABYLON.StandardMaterial('character-face', scene);
   faceMaterial.diffuseTexture = faceTexture;
   faceMaterial.useAlphaFromDiffuseTexture = true;

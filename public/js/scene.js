@@ -1629,12 +1629,9 @@ GameScene.prototype._upgradeUnitsToModels = function (units, hideWeapons) {
     
     var name = String(unit.name || '').trim().toLowerCase().replace(/^ser /, '');
     var alina = name === 'alina', vespera = name === 'vespera';
-    var colors = {
-      alina: '#555e8e',
-      sareth: '#59665e',
-      garren: '#4b505c'
-    };
-    var outfitColor = colors[name];
+    var artCharacter = typeof CHARACTER_ART_DIRECTION !== 'undefined'
+      ? CHARACTER_ART_DIRECTION.namedCharacters[name] : null;
+    var outfitColor = artCharacter ? artCharacter.outfit : null;
     if (!outfitColor && unit.isEnemy) {
       outfitColor = ['archer', 'ranger', 'rogue'].includes(classId) ? '#44424a' : '#722b37';
     }
@@ -1650,7 +1647,8 @@ GameScene.prototype._upgradeUnitsToModels = function (units, hideWeapons) {
       hairColor: alina && (!hairColor || hairColor.id === 'dark')
         ? BABYLON.Color3.FromHexString('#8f341e') : vespera && (!hairColor || hairColor.id === 'dark')
           ? BABYLON.Color3.FromHexString('#151418') : hairColor || unit.hairColor,
-      freckles: alina,
+      freckles: artCharacter ? !!artCharacter.freckles : alina,
+      irisHex: artCharacter ? artCharacter.iris : null,
       hideWeapons: hideWeapons || !!unit.civilian,
       scale: CHARACTER_MODEL_SCALE
     };
